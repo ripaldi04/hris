@@ -1,0 +1,118 @@
+using HRIS.Identity.Api.Contracts;
+using HRIS.Identity.Api.Data;
+using HRIS.Identity.Api.Domain;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace HRIS.Identity.Api.Services;
+
+public class AuthService(
+    AppDbContext db,
+    TokenService tokens,
+    IPasswordHasher<User> hasher,
+    TimeProvider clock)
+{
+    // Dipakai saat email tidak ditemukan, supaya waktu respons sama dengan password salah.
+    private static readonly string DummyHash =
+        new PasswordHasher<User>().HashPassword(new User(), "dummy-password-untuk-timing");
+
+    /// <returns>Token baru, atau null bila email/password salah atau user nonaktif.</returns>
+    public async Task<TokenResponse?> LoginAsync(string email, string password, CancellationToken ct = default)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        var user = await db.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(u => u.Email == normalized, ct);
+
+        if (user is null)
+        {
+            hasher.VerifyHashedPassword(new User(), DummyHash, password);
+            return null;
+        }
+
+        var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        if (result == PasswordVerificationResult.Failed || !user.IsActive)
+            return null;
+
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+            user.PasswordHash = hasher.HashPassword(user, password);
+
+        return await IssueTokensAsync(user, ct);
+    }
+
+    /// <summary>
+    /// Menukar refresh token dengan pasangan token baru. Token lama langsung dicabut.
+    /// Jika token yang sudah pernah ditukar dipakai lagi, semua sesi user itu dicabut
+    /// karena kemungkinan token tersebut dicuri.
+    /// </summary>
+    public async Task<TokenResponse?> RefreshAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var hash = TokenService.Hash(refreshToken);
+
+        var stored = await db.RefreshTokens
+            .Include(t => t.User).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
+
+        if (stored is null)
+            return null;
+
+        if (!stored.IsActive(now))
+        {
+            if (stored.ReplacedByTokenHash is not null)
+                await RevokeAllAsync(stored.UserId, now, ct);
+            return null;
+        }
+
+        if (!stored.User.IsActive)
+            return null;
+
+        var response = await IssueTokensAsync(stored.User, ct, saveChanges: false);
+        stored.RevokedAt = now;
+        stored.ReplacedByTokenHash = TokenService.Hash(response.RefreshToken);
+        await db.SaveChangesAsync(ct);
+        return response;
+    }
+
+    /// <summary>Mencabut satu refresh token. Tidak memberi tahu apakah token itu ada.</summary>
+    public async Task LogoutAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var hash = TokenService.Hash(refreshToken);
+        var stored = await db.RefreshTokens.SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
+        if (stored is { RevokedAt: null })
+        {
+            stored.RevokedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    public async Task RevokeAllAsync(Guid userId, DateTime now, CancellationToken ct = default)
+    {
+        var active = await db.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var t in active)
+            t.RevokedAt = now;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<TokenResponse> IssueTokensAsync(User user, CancellationToken ct, bool saveChanges = true)
+    {
+        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToArray();
+        var (access, accessExp) = tokens.CreateAccessToken(user, roles);
+        var (refresh, refreshHash, refreshExp) = tokens.CreateRefreshToken();
+
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = refreshHash,
+            CreatedAt = clock.GetUtcNow().UtcDateTime,
+            ExpiresAt = refreshExp,
+        });
+
+        if (saveChanges)
+            await db.SaveChangesAsync(ct);
+
+        return new TokenResponse(access, accessExp, refresh, refreshExp);
+    }
+}

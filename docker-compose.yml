@@ -43,10 +43,33 @@ services:
     networks:
       - hris-net
 
+  identity-api:
+    build:
+      context: .
+      dockerfile: src/Identity/HRIS.Identity.Api/Dockerfile
+    image: hris/identity-api:dev
+    container_name: hris-identity-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__IdentityDb: Server=sqlserver,1433;Database=HRIS_Identity;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
+      Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+    ports:
+      - "${IDENTITY_PORT:-5101}:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - hris-net
+
   gateway:
     image: nginx:1.27-alpine
     container_name: hris-gateway
     restart: unless-stopped
+    depends_on:
+      - identity-api
     ports:
       - "${GATEWAY_PORT:-8080}:80"
     volumes:
