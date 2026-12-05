@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using HRIS.Attendance.Api.Data;
 using HRIS.Attendance.Api.Services;
+using HRIS.BuildingBlocks.Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -28,6 +29,9 @@ builder.Services.AddHttpClient<IEmployeeDirectory, HttpEmployeeDirectory>(c =>
     c.BaseAddress = new Uri((string.IsNullOrWhiteSpace(url) ? "http://localhost:5103" : url).TrimEnd('/') + "/");
     c.Timeout = TimeSpan.FromSeconds(10);
 });
+
+// Event LeaveReviewed dikirim ke RabbitMQ lewat tabel outbox.
+builder.Services.AddOutboxPublisher<AppDbContext>(builder.Configuration);
 
 // Token dibuat oleh Identity service. Service ini hanya memvalidasi dengan kunci yang sama.
 var jwt = builder.Configuration.GetSection("Jwt");

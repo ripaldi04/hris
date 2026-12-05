@@ -8,10 +8,11 @@ Repo: https://gitlab.com/ceritech-group/hris
 - Fase 1 selesai: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role).
 - Fase 2 selesai: Employee service (karyawan, departemen, jabatan) dan halaman Web MVC.
 - Fase 3 selesai: Attendance service (absensi masuk/pulang, pengajuan dan persetujuan cuti) beserta halamannya di Web MVC.
-- Berikutnya: Fase 4, Payroll dan Notification lewat RabbitMQ.
+- Fase 4 selesai: Payroll service (data gaji, penggajian bulanan, slip gaji) dan Notification service (email dari event RabbitMQ).
+- Berikutnya: Fase 5, MFA, test integrasi, dokumentasi OpenAPI, optimasi query, GitLab CI.
 
 ## Struktur
-- `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification)
+- `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification), serta `BuildingBlocks` (kontrak event, outbox, RabbitMQ)
 - `tests/`   : unit dan integration test
 - `gateway/` : konfigurasi Nginx
 - `docs/`    : dokumentasi
@@ -58,6 +59,9 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | Identity API | http://localhost:8080/api/identity/ | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 | Employee API | http://localhost:8080/api/employee/ | token JWT dari Identity API |
 | Attendance API | http://localhost:8080/api/attendance/ | token JWT dari Identity API |
+| Payroll API  | http://localhost:8080/api/payroll/ | token JWT dari Identity API |
+| Notification API | http://localhost:8080/api/notification/ | token JWT Admin/HR |
+| Mailpit (email masuk) | http://localhost:8025 | - |
 
 3. Mematikan container:
 
@@ -68,6 +72,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 
    Setelah mengubah kode service, build ulang image-nya: `wsl docker compose up -d --build`.
    Setelah mengubah `gateway/nginx.conf`, muat ulang Nginx: `wsl docker compose restart gateway`.
+   Bila WSL hang saat build (memori VM kecil, misalnya 4 GB), build satu per satu: `wsl docker compose build payroll-api`, lalu service berikutnya.
 
 ## Identity service
 
@@ -136,17 +141,59 @@ Data karyawan (nomor, nama, departemen) diambil dari `GET /employees/me` di Empl
 | POST   | `/leaves/{id}/approve`, `/reject` | Admin, HR | body `{ "note": "..." }`                     |
 
 Catatan desain:
-- Zona waktu `Asia/Jakarta` (WIB), hari kerja Senin–Jumat, jam kerja 08:00–17:00. Terlambat bila masuk lewat 08:15; menit terlambat dihitung dari 08:00. Semua bisa diubah di bagian `Attendance` pada `appsettings.json`.
+- Zona waktu `Asia/Jakarta` (WIB), hari kerja SeninÃ¢â‚¬â€œJumat, jam kerja 08:00Ã¢â‚¬â€œ17:00. Terlambat bila masuk lewat 08:15; menit terlambat dihitung dari 08:00. Semua bisa diubah di bagian `Attendance` pada `appsettings.json`.
 - Absen hanya bisa bila akun sudah dihubungkan ke data karyawan yang aktif, sekali sehari, di hari kerja, dan bukan di hari cuti yang disetujui.
 - Cuti tahunan 12 hari per tahun. Yang dihitung hanya hari kerja; satu pengajuan paling banyak 30 hari kerja dan tidak boleh melewati pergantian tahun.
 - Pengajuan yang bertumpuk dengan pengajuan lain (menunggu atau disetujui) ditolak. Saldo dicek ulang saat disetujui.
 - Peninjau tidak boleh menyetujui pengajuannya sendiri.
 - Penolakan karena aturan bisnis dikembalikan sebagai 400 atau 409, bukan 403. 403 hanya untuk role yang tidak cukup.
+- Saat cuti disetujui atau ditolak, event `attendance.leave.reviewed` dikirim lewat outbox (lihat bagian RabbitMQ).
+
+## Payroll service
+
+Web API berbasis controller di `src/Payroll/HRIS.Payroll.Api`, database `HRIS_Payroll`. Lewat gateway, semua endpoint diawali `/api/payroll`.
+Data karyawan diambil dari Employee API dan rekap absensi dari Attendance API, memakai token Admin/HR yang sedang login.
+
+| Method | Endpoint                    | Akses        | Keterangan                                        |
+|--------|-----------------------------|--------------|---------------------------------------------------|
+| GET    | `/salaries`                 | Admin, HR    | semua data gaji                                   |
+| GET/PUT | `/salaries/{employeeId}`   | Admin, HR    | gaji pokok, tunjangan tetap, uang makan per hari  |
+| GET    | `/runs`                     | Admin, HR    | daftar penggajian per periode                     |
+| POST   | `/runs`                     | Admin, HR    | `{ "year": 2026, "month": 12 }` hitung draf, atau hitung ulang draf yang ada |
+| GET    | `/runs/{id}`                | Admin, HR    | penggajian beserta semua slip                     |
+| POST   | `/runs/{id}/finalize`       | Admin, HR    | kunci periode, slip terlihat karyawan, email dikirim |
+| GET    | `/payslips/me`              | login        | slip gaji final milik sendiri                     |
+| GET    | `/payslips/{id}`            | login        | karyawan: hanya slip final miliknya; Admin/HR: semua |
+
+Cara hitung (disederhanakan untuk portofolio, tarif ada di bagian `Payroll` pada `appsettings.json`):
+- Pendapatan = gaji pokok + tunjangan tetap + uang makan x hari hadir.
+- Potongan cuti di luar tanggungan = (gaji pokok + tunjangan tetap) / hari kerja x hari cuti. Hari kerja = Seninâ€“Jumat dalam bulan itu.
+- Potongan terlambat = menit terlambat x Rp1.000.
+- BPJS bagian karyawan dari gaji pokok + tunjangan tetap: Kesehatan 1% (batas upah Rp12 juta), JHT 2%, JP 1% (batas upah Rp10.547.400).
+- PPh 21 metode disetahunkan: (pendapatan - potongan absensi - biaya jabatan 5% maks. Rp500 ribu - JHT - JP) x 12 - PTKP TK/0 Rp54 juta, tarif progresif 5/15/25/30/35%, dibagi 12. Belum memakai tarif efektif (TER) dan status PTKP per karyawan.
+- Karyawan berstatus Aktif atau Cuti panjang yang belum punya data gaji dilewati dan dilaporkan saat menghitung.
+- Angka slip disalin saat dihitung. Periode yang sudah final tidak bisa dihitung ulang.
+
+## RabbitMQ dan Notification service
+
+Event dikirim ke exchange topic `hris.events`. Kontraknya di `src/BuildingBlocks/HRIS.BuildingBlocks/Messaging/IntegrationEvents.cs`.
+
+| Event (routing key)          | Dikirim oleh | Kapan                         | Email ke karyawan          |
+|------------------------------|--------------|-------------------------------|----------------------------|
+| `payroll.payslip.issued`     | Payroll      | penggajian difinalkan         | "Slip gaji Desember 2026"  |
+| `attendance.leave.reviewed`  | Attendance   | cuti disetujui atau ditolak   | "Pengajuan cuti disetujui/ditolak" |
+
+Alur dan jaminannya:
+- **Outbox.** Service tidak mengirim ke RabbitMQ di tengah request. Event ditulis ke tabel `OutboxMessages` dalam `SaveChanges` yang sama dengan perubahan datanya, lalu dikirim oleh background service setiap 5 detik dengan publisher confirm. Jadi kalau RabbitMQ mati, event tidak hilang; terkirim setelah RabbitMQ hidup lagi.
+- **Consumer.** Notification service (`src/Notification/HRIS.Notification.Api`) membaca antrean `notification.email`, membuat email HTML, dan mengirim lewat SMTP. Saat development SMTP-nya Mailpit; buka http://localhost:8025 untuk melihat email.
+- **Tidak dobel.** Setiap pesan punya MessageId (= id outbox). Pesan yang sudah tercatat terkirim di tabel `NotificationLogs` tidak dikirim lagi.
+- **Gagal kirim.** Pesan dikembalikan ke antrean dan dicoba lagi, maksimal 5 kali, lalu dipindah ke antrean `notification.email.dead`.
+- `GET /api/notification/notifications` (Admin/HR) menampilkan riwayat email.
 
 ## Web MVC
 
 Aplikasi ASP.NET Core MVC (Razor View + Bootstrap) di `src/Web/HRIS.Web`, dibuka lewat http://localhost:8080.
-Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API, Employee API, dan Attendance API.
+Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API, Employee API, Attendance API, dan Payroll API.
 
 | Halaman              | Akses       | Isi                                                     |
 |----------------------|-------------|---------------------------------------------------------|
@@ -159,6 +206,9 @@ Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API,
 | Cuti                 | login       | saldo cuti, form pengajuan, riwayat, batalkan pengajuan |
 | Rekap absensi        | Admin, HR   | absensi semua karyawan per tanggal dan departemen       |
 | Persetujuan cuti     | Admin, HR   | setujui atau tolak pengajuan dengan catatan             |
+| Slip gaji            | login       | daftar slip gaji final milik sendiri, cetak atau simpan PDF |
+| Penggajian           | Admin, HR   | hitung gaji per bulan, hitung ulang draf, finalkan      |
+| Data gaji            | Admin, HR   | di halaman detail karyawan: gaji pokok, tunjangan, uang makan |
 
 Cara kerja login:
 - Web memanggil `POST /auth/login` di Identity API, lalu menyimpan access token dan refresh token di cookie login yang terenkripsi (HttpOnly).

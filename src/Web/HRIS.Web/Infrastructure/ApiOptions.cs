@@ -8,6 +8,7 @@ public class ApiOptions
     public string IdentityApi { get; set; } = "http://localhost:5101";
     public string EmployeeApi { get; set; } = "http://localhost:5103";
     public string AttendanceApi { get; set; } = "http://localhost:5105";
+    public string PayrollApi { get; set; } = "http://localhost:5107";
 }
 
 /// <summary>Tampilan tanggal dan jam dalam Bahasa Indonesia dan zona waktu kantor (WIB).</summary>
@@ -22,6 +23,8 @@ public static class Display
         utc is null ? "-" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Zone).ToString("HH:mm");
     public static string Stamp(DateTime? utc) =>
         utc is null ? "-" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Zone).ToString("d MMM yyyy HH:mm", Id);
+    public static string Money(decimal value) => "Rp " + value.ToString("N0", Id);
+    public static string Period(int year, int month) => new DateTime(year, month, 1).ToString("MMMM yyyy", Id);
 }
 
 public static class AppRoles

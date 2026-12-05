@@ -1,0 +1,81 @@
+@model PayrollRunDetailDto
+@{
+    var run = Model.Run;
+    var period = Display.Period(run.Year, run.Month);
+    ViewData["Title"] = $"Penggajian {period}";
+    var draft = run.Status == "Draft";
+}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a asp-action="Index">Penggajian</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@period</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+        <h1 class="h3 mb-1">@period <span class="badge @PayrollLabels.Badge(run.Status) align-middle fs-6">@PayrollLabels.Status(run.Status)</span></h1>
+        <div class="small text-body-secondary">
+            @run.WorkingDays hari kerja · dihitung @run.CreatedByName, @Display.Stamp(run.CreatedAt)
+            @if (!draft)
+            {
+                <text>· difinalkan @run.FinalizedByName, @Display.Stamp(run.FinalizedAt)</text>
+            }
+        </div>
+    </div>
+    @if (draft)
+    {
+        <div class="d-flex gap-2">
+            <form asp-action="Create" method="post">
+                <input type="hidden" name="year" value="@run.Year" />
+                <input type="hidden" name="month" value="@run.Month" />
+                <button type="submit" class="btn btn-outline-secondary">Hitung ulang</button>
+            </form>
+            <form asp-action="Finalize" asp-route-id="@run.Id" method="post"
+                  data-confirm="Finalkan penggajian @period? Setelah final, angka tidak bisa diubah dan karyawan menerima email.">
+                <button type="submit" class="btn btn-success">Finalkan</button>
+            </form>
+        </div>
+    }
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-sm-4"><div class="card shadow-sm"><div class="card-body"><div class="small text-body-secondary">Total pendapatan</div><div class="fs-5 fw-semibold">@Display.Money(run.TotalGross)</div></div></div></div>
+    <div class="col-sm-4"><div class="card shadow-sm"><div class="card-body"><div class="small text-body-secondary">Total potongan</div><div class="fs-5 fw-semibold">@Display.Money(run.TotalDeductions)</div></div></div></div>
+    <div class="col-sm-4"><div class="card shadow-sm"><div class="card-body"><div class="small text-body-secondary">Total gaji bersih</div><div class="fs-5 fw-semibold">@Display.Money(run.TotalNet)</div></div></div></div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Karyawan</th>
+                    <th scope="col" class="text-end">Hadir</th>
+                    <th scope="col" class="text-end">Terlambat</th>
+                    <th scope="col" class="text-end">Cuti tanpa gaji</th>
+                    <th scope="col" class="text-end">Pendapatan</th>
+                    <th scope="col" class="text-end">Potongan</th>
+                    <th scope="col" class="text-end">Gaji bersih</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model.Payslips)
+                {
+                    <tr>
+                        <td>
+                            <a asp-controller="Payslips" asp-action="Details" asp-route-id="@p.Id" class="fw-semibold">@p.EmployeeName</a>
+                            <div class="small text-body-secondary">@p.EmployeeNumber · @p.DepartmentName</div>
+                        </td>
+                        <td class="text-end">@p.PresentDays / @p.WorkingDays</td>
+                        <td class="text-end">@p.LateMinutes mnt</td>
+                        <td class="text-end">@p.UnpaidLeaveDays hari</td>
+                        <td class="text-end">@Display.Money(p.GrossPay)</td>
+                        <td class="text-end">@Display.Money(p.TotalDeductions)</td>
+                        <td class="text-end fw-semibold">@Display.Money(p.NetPay)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using HRIS.Attendance.Api.Contracts;
 using HRIS.Attendance.Api.Data;
 using HRIS.Attendance.Api.Domain;
+using HRIS.BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 
 namespace HRIS.Attendance.Api.Services;
@@ -50,6 +51,7 @@ public class LeaveService(AppDbContext db, WorkCalendar calendar, IEmployeeDirec
         {
             UserId = userId,
             Employee = employee.ToSnapshot(),
+            EmployeeEmail = employee.Email,
             Type = req.Type,
             StartDate = req.StartDate,
             EndDate = req.EndDate,
@@ -95,6 +97,15 @@ public class LeaveService(AppDbContext db, WorkCalendar calendar, IEmployeeDirec
         leave.ReviewedByName = reviewerName;
         leave.ReviewedAt = calendar.UtcNow;
         leave.ReviewNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        // Disimpan bersama perubahan status (outbox), lalu dikirim ke RabbitMQ untuk email ke karyawan.
+        if (!string.IsNullOrWhiteSpace(leave.EmployeeEmail))
+        {
+            db.AddEvent(EventNames.LeaveReviewed, new LeaveReviewed(
+                leave.Id, leave.Employee.EmployeeId, leave.Employee.EmployeeName, leave.EmployeeEmail,
+                leave.Type.ToString(), leave.StartDate, leave.EndDate, leave.WorkingDays,
+                approve, reviewerName, leave.ReviewNote), calendar.UtcNow);
+        }
         await db.SaveChangesAsync(ct);
         return Result<LeaveResponse>.Ok(ToResponseFn(leave));
     }

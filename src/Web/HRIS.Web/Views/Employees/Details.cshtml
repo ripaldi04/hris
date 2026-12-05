@@ -1,34 +1,77 @@
-@model EmployeeDto
+@model EmployeeDetailsViewModel
 @{
-    ViewData["Title"] = Model.FullName;
+    var e = Model.Employee;
+    ViewData["Title"] = e.FullName;
 }
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a asp-action="Index">Karyawan</a></li>
-        <li class="breadcrumb-item active" aria-current="page">@Model.FullName</li>
+        <li class="breadcrumb-item active" aria-current="page">@e.FullName</li>
     </ol>
 </nav>
 
 <div class="row g-4">
     <div class="col-lg-8">
-        <partial name="_EmployeeCard" model="Model" />
-        <a class="btn btn-outline-primary mt-3" asp-action="Edit" asp-route-id="@Model.Id">Ubah data</a>
+        <partial name="_EmployeeCard" model="e" />
+        <a class="btn btn-outline-primary mt-3" asp-action="Edit" asp-route-id="@e.Id">Ubah data</a>
     </div>
-    <div class="col-lg-4">
+    <div class="col-lg-4 d-flex flex-column gap-4">
         <div class="card shadow-sm">
             <div class="card-body">
                 <h2 class="h6">Ubah status kepegawaian</h2>
-                <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post">
+                <form asp-action="SetStatus" asp-route-id="@e.Id" method="post">
                     <label for="status" class="visually-hidden">Status baru</label>
                     <select id="status" name="status" class="form-select mb-2">
                         @foreach (var s in EmploymentStatuses.All)
                         {
-                            <option value="@s" selected="@(s == Model.Status)">@EmploymentStatuses.Label(s)</option>
+                            <option value="@s" selected="@(s == e.Status)">@EmploymentStatuses.Label(s)</option>
                         }
                     </select>
                     <button type="submit" class="btn btn-outline-secondary w-100">Simpan status</button>
                 </form>
                 <p class="small text-body-secondary mt-2 mb-0">Data karyawan tidak dihapus; hanya statusnya yang berubah.</p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">Data gaji</h2>
+                @if (Model.Salary is null)
+                {
+                    <p class="small text-body-secondary">Belum diisi. Karyawan tanpa data gaji tidak ikut penggajian.</p>
+                }
+                else
+                {
+                    <p class="small text-body-secondary">Terakhir diubah @Model.Salary.UpdatedByName, @Display.Stamp(Model.Salary.UpdatedAt).</p>
+                }
+                <form asp-action="Salary" asp-route-id="@e.Id" method="post">
+                    <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+                    <div class="mb-2">
+                        <label asp-for="SalaryForm.BaseSalary" class="form-label small"></label>
+                        <div class="input-group">
+                            <span class="input-group-text">Rp</span>
+                            <input asp-for="SalaryForm.BaseSalary" type="number" min="1" step="1" class="form-control" />
+                        </div>
+                        <span asp-validation-for="SalaryForm.BaseSalary" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="SalaryForm.FixedAllowance" class="form-label small"></label>
+                        <div class="input-group">
+                            <span class="input-group-text">Rp</span>
+                            <input asp-for="SalaryForm.FixedAllowance" type="number" min="0" step="1" class="form-control" />
+                        </div>
+                        <span asp-validation-for="SalaryForm.FixedAllowance" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="SalaryForm.MealAllowancePerDay" class="form-label small"></label>
+                        <div class="input-group">
+                            <span class="input-group-text">Rp</span>
+                            <input asp-for="SalaryForm.MealAllowancePerDay" type="number" min="0" step="1" class="form-control" />
+                        </div>
+                        <span asp-validation-for="SalaryForm.MealAllowancePerDay" class="text-danger small"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Simpan data gaji</button>
+                </form>
             </div>
         </div>
     </div>

@@ -60,6 +60,38 @@ public static class LeaveLabels
     };
 }
 
+public record SalaryDto(
+    Guid EmployeeId, string EmployeeNumber, string EmployeeName,
+    decimal BaseSalary, decimal FixedAllowance, decimal MealAllowancePerDay,
+    DateTime UpdatedAt, string UpdatedByName);
+
+public record PayrollRunDto(
+    Guid Id, int Year, int Month, string Status, int WorkingDays, int EmployeeCount,
+    decimal TotalGross, decimal TotalDeductions, decimal TotalNet,
+    DateTime CreatedAt, string CreatedByName, DateTime? FinalizedAt, string? FinalizedByName);
+
+public record PayrollRunDetailDto(PayrollRunDto Run, List<PayslipDto> Payslips, List<string> Skipped);
+
+public record PayslipDto(
+    Guid Id, Guid RunId, int Year, int Month, string Status,
+    Guid EmployeeId, string EmployeeNumber, string EmployeeName, string DepartmentName, string PositionName,
+    int WorkingDays, int PresentDays, int LateMinutes, int UnpaidLeaveDays,
+    decimal BaseSalary, decimal FixedAllowance, decimal MealAllowance, decimal GrossPay,
+    decimal UnpaidLeaveDeduction, decimal LateDeduction, decimal BpjsKesehatan, decimal BpjsJht, decimal BpjsJp,
+    decimal IncomeTax, decimal TotalDeductions, decimal NetPay);
+
+public static class PayrollLabels
+{
+    public static string Status(string s) => s switch
+    {
+        "Draft" => "Draf",
+        "Finalized" => "Final",
+        _ => s,
+    };
+
+    public static string Badge(string s) => s == "Finalized" ? "text-bg-success" : "text-bg-warning";
+}
+
 public record PagedResult<T>(List<T> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 
 public static class EmploymentStatuses

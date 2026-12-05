@@ -1,4 +1,4 @@
-﻿@using HRIS.Web.Infrastructure
+@using HRIS.Web.Infrastructure
 @{
     var signedIn = User.Identity?.IsAuthenticated == true;
     var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
@@ -17,7 +17,7 @@
 <body class="bg-body-tertiary">
     @if (signedIn)
     {
-        <nav class="navbar navbar-expand-md bg-white border-bottom mb-4">
+        <nav class="navbar navbar-expand-md bg-white border-bottom mb-4 d-print-none">
             <div class="container">
                 <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">HRIS</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
@@ -29,10 +29,11 @@
                         <li class="nav-item"><a class="nav-link @Active("Home")" asp-controller="Home" asp-action="Index">Beranda</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Attendance")" asp-controller="Attendance" asp-action="Index">Absensi</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Leaves")" asp-controller="Leaves" asp-action="Index">Cuti</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Payslips")" asp-controller="Payslips" asp-action="Index">Slip gaji</a></li>
                         @if (canManage)
                         {
                             <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @(controller is "Employees" or "Departments" or "Positions" ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Kelola</a>
+                                <a class="nav-link dropdown-toggle @(controller is "Employees" or "Departments" or "Positions" or "Payroll" ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Kelola</a>
                                 <ul class="dropdown-menu">
                                     <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">Karyawan</a></li>
                                     <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">Departemen</a></li>
@@ -40,6 +41,8 @@
                                     <li><hr class="dropdown-divider"></li>
                                     <li><a class="dropdown-item" asp-controller="Attendance" asp-action="Daily">Rekap absensi</a></li>
                                     <li><a class="dropdown-item" asp-controller="Leaves" asp-action="Approvals">Persetujuan cuti</a></li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" asp-controller="Payroll" asp-action="Index">Penggajian</a></li>
                                 </ul>
                             </li>
                         }

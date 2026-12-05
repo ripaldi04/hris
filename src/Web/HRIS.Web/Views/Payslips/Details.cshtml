@@ -1,0 +1,77 @@
+@model PayslipDto
+@{
+    var period = Display.Period(Model.Year, Model.Month);
+    ViewData["Title"] = $"Slip gaji {period}";
+    var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
+}
+<div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
+    @if (canManage)
+    {
+        <a asp-controller="Payroll" asp-action="Run" asp-route-id="@Model.RunId">‹ Kembali ke penggajian @period</a>
+    }
+    else
+    {
+        <a asp-action="Index">‹ Semua slip gaji</a>
+    }
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-print>Cetak / simpan PDF</button>
+</div>
+
+<div class="card shadow-sm mx-auto" style="max-width: 760px">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+            <div>
+                <div class="fw-bold fs-5">HRIS</div>
+                <div class="text-body-secondary">Slip gaji</div>
+            </div>
+            <div class="text-end">
+                <div class="fw-semibold">@period</div>
+                @if (Model.Status != "Finalized")
+                {
+                    <span class="badge text-bg-warning">Draf, belum final</span>
+                }
+            </div>
+        </div>
+
+        <dl class="row small mb-4">
+            <dt class="col-4 col-sm-3 fw-normal text-body-secondary">Nama</dt><dd class="col-8 col-sm-9 mb-1">@Model.EmployeeName</dd>
+            <dt class="col-4 col-sm-3 fw-normal text-body-secondary">No. karyawan</dt><dd class="col-8 col-sm-9 mb-1">@Model.EmployeeNumber</dd>
+            <dt class="col-4 col-sm-3 fw-normal text-body-secondary">Departemen</dt><dd class="col-8 col-sm-9 mb-1">@Model.DepartmentName</dd>
+            <dt class="col-4 col-sm-3 fw-normal text-body-secondary">Jabatan</dt><dd class="col-8 col-sm-9 mb-1">@Model.PositionName</dd>
+            <dt class="col-4 col-sm-3 fw-normal text-body-secondary">Kehadiran</dt>
+            <dd class="col-8 col-sm-9 mb-1">@Model.PresentDays dari @Model.WorkingDays hari kerja · terlambat @Model.LateMinutes menit · cuti tanpa gaji @Model.UnpaidLeaveDays hari</dd>
+        </dl>
+
+        <div class="row g-4">
+            <div class="col-sm-6">
+                <h2 class="h6 border-bottom pb-1">Pendapatan</h2>
+                <table class="table table-sm table-borderless mb-0">
+                    <tbody>
+                        <tr><td>Gaji pokok</td><td class="text-end">@Display.Money(Model.BaseSalary)</td></tr>
+                        <tr><td>Tunjangan tetap</td><td class="text-end">@Display.Money(Model.FixedAllowance)</td></tr>
+                        <tr><td>Uang makan</td><td class="text-end">@Display.Money(Model.MealAllowance)</td></tr>
+                        <tr class="border-top fw-semibold"><td>Total pendapatan</td><td class="text-end">@Display.Money(Model.GrossPay)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-sm-6">
+                <h2 class="h6 border-bottom pb-1">Potongan</h2>
+                <table class="table table-sm table-borderless mb-0">
+                    <tbody>
+                        <tr><td>Cuti di luar tanggungan</td><td class="text-end">@Display.Money(Model.UnpaidLeaveDeduction)</td></tr>
+                        <tr><td>Keterlambatan</td><td class="text-end">@Display.Money(Model.LateDeduction)</td></tr>
+                        <tr><td>BPJS Kesehatan</td><td class="text-end">@Display.Money(Model.BpjsKesehatan)</td></tr>
+                        <tr><td>BPJS JHT</td><td class="text-end">@Display.Money(Model.BpjsJht)</td></tr>
+                        <tr><td>BPJS JP</td><td class="text-end">@Display.Money(Model.BpjsJp)</td></tr>
+                        <tr><td>PPh 21</td><td class="text-end">@Display.Money(Model.IncomeTax)</td></tr>
+                        <tr class="border-top fw-semibold"><td>Total potongan</td><td class="text-end">@Display.Money(Model.TotalDeductions)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center bg-body-tertiary rounded p-3 mt-4">
+            <span class="fw-semibold">Gaji bersih</span>
+            <span class="fs-4 fw-bold">@Display.Money(Model.NetPay)</span>
+        </div>
+    </div>
+</div>

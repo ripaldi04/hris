@@ -1,13 +1,15 @@
 using HRIS.Attendance.Api.Domain;
+using HRIS.BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace HRIS.Attendance.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IHasOutbox
 {
     public DbSet<AttendanceRecord> Attendance => Set<AttendanceRecord>();
     public DbSet<LeaveRequest> Leaves => Set<LeaveRequest>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -28,9 +30,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Reason).HasMaxLength(500).IsRequired();
             e.Property(x => x.ReviewedByName).HasMaxLength(150);
             e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.Property(x => x.EmployeeEmail).HasMaxLength(200);
             e.HasIndex(x => new { x.UserId, x.StartDate });
             e.HasIndex(x => x.Status);
         });
+
+        b.AddOutbox();
     }
 
     private static void MapEmployee<T>(OwnedNavigationBuilder<T, EmployeeSnapshot> o) where T : class

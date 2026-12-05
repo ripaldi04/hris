@@ -114,6 +114,34 @@ public class AttendanceApiClient(HttpClient http) : ApiClientBase(http)
         SendAsync<LeaveDto>(HttpMethod.Post, $"leaves/{id}/{(approve ? "approve" : "reject")}", new { note }, ct);
 }
 
+/// <summary>Payroll API: data gaji, penggajian per periode, dan slip gaji.</summary>
+public class PayrollApiClient(HttpClient http) : ApiClientBase(http)
+{
+    public Task<ApiResult<SalaryDto>> SalaryAsync(Guid employeeId, CancellationToken ct = default) =>
+        SendAsync<SalaryDto>(HttpMethod.Get, $"salaries/{employeeId}", ct: ct);
+
+    public Task<ApiResult<SalaryDto>> SaveSalaryAsync(Guid employeeId, object body, CancellationToken ct = default) =>
+        SendAsync<SalaryDto>(HttpMethod.Put, $"salaries/{employeeId}", body, ct);
+
+    public async Task<List<PayrollRunDto>> RunsAsync(CancellationToken ct = default) =>
+        (await SendAsync<List<PayrollRunDto>>(HttpMethod.Get, "runs", ct: ct)).Value ?? [];
+
+    public Task<ApiResult<PayrollRunDetailDto>> RunAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<PayrollRunDetailDto>(HttpMethod.Get, $"runs/{id}", ct: ct);
+
+    public Task<ApiResult<PayrollRunDetailDto>> CreateRunAsync(int year, int month, CancellationToken ct = default) =>
+        SendAsync<PayrollRunDetailDto>(HttpMethod.Post, "runs", new { year, month }, ct);
+
+    public Task<ApiResult<PayrollRunDetailDto>> FinalizeRunAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<PayrollRunDetailDto>(HttpMethod.Post, $"runs/{id}/finalize", ct: ct);
+
+    public async Task<List<PayslipDto>> MyPayslipsAsync(CancellationToken ct = default) =>
+        (await SendAsync<List<PayslipDto>>(HttpMethod.Get, "payslips/me", ct: ct)).Value ?? [];
+
+    public Task<ApiResult<PayslipDto>> PayslipAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<PayslipDto>(HttpMethod.Get, $"payslips/{id}", ct: ct);
+}
+
 /// <summary>Employee API: departemen, jabatan, dan karyawan.</summary>
 public class EmployeeApiClient(HttpClient http) : ApiClientBase(http)
 {

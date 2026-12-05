@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace HRIS.Web.Controllers;
 
 [Authorize(Roles = AppRoles.AdminOrHR)]
-public class EmployeesController(EmployeeApiClient api, UsersApiClient users) : Controller
+public class EmployeesController(EmployeeApiClient api, UsersApiClient users, PayrollApiClient payroll) : Controller
 {
     public async Task<IActionResult> Index(string? search, int? departmentId, string? status, int page = 1, CancellationToken ct = default)
     {
@@ -26,7 +26,35 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users) : 
     public async Task<IActionResult> Details(Guid id, CancellationToken ct)
     {
         var r = await api.EmployeeAsync(id, ct);
-        return r.Ok ? View(r.Value) : NotFound();
+        if (!r.Ok) return NotFound();
+        var salary = (await payroll.SalaryAsync(id, ct)).Value;
+        return View(new EmployeeDetailsViewModel { Employee = r.Value!, Salary = salary, SalaryForm = SalaryFormViewModel.From(salary) });
+    }
+
+    /// <summary>Simpan komponen gaji tetap karyawan (Payroll API).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Salary(Guid id, [Bind(Prefix = "SalaryForm")] SalaryFormViewModel form, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
+        {
+            var saved = await payroll.SaveSalaryAsync(id, form.ToRequest(), ct);
+            if (saved.Ok)
+            {
+                TempData["Success"] = "Data gaji disimpan.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            ModelState.AddModelError(string.Empty, saved.Error ?? "Gagal menyimpan data gaji.");
+        }
+
+        var r = await api.EmployeeAsync(id, ct);
+        if (!r.Ok) return NotFound();
+        return View(nameof(Details), new EmployeeDetailsViewModel
+        {
+            Employee = r.Value!,
+            Salary = (await payroll.SalaryAsync(id, ct)).Value,
+            SalaryForm = form,
+        });
     }
 
     [HttpGet]

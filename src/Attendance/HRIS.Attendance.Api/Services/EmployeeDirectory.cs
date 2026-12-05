@@ -5,7 +5,7 @@ using HRIS.Attendance.Api.Domain;
 
 namespace HRIS.Attendance.Api.Services;
 
-public record EmployeeInfo(Guid Id, string EmployeeNumber, string FullName, int DepartmentId, string DepartmentName, string Status)
+public record EmployeeInfo(Guid Id, string EmployeeNumber, string FullName, int DepartmentId, string DepartmentName, string Status, string? Email = null)
 {
     public bool IsActive => Status == "Active";
 

@@ -95,13 +95,87 @@ services:
       ConnectionStrings__AttendanceDb: Server=sqlserver,1433;Database=HRIS_Attendance;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
       Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
       Services__EmployeeApi: http://employee-api:8080
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER:-hris}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
     ports:
       - "${ATTENDANCE_PORT:-5105}:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       employee-api:
         condition: service_started
+    networks:
+      - hris-net
+
+  payroll-api:
+    build:
+      context: .
+      dockerfile: src/Payroll/HRIS.Payroll.Api/Dockerfile
+    image: hris/payroll-api:dev
+    container_name: hris-payroll-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__PayrollDb: Server=sqlserver,1433;Database=HRIS_Payroll;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
+      Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
+      Services__EmployeeApi: http://employee-api:8080
+      Services__AttendanceApi: http://attendance-api:8080
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER:-hris}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
+    ports:
+      - "${PAYROLL_PORT:-5107}:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      employee-api:
+        condition: service_started
+      attendance-api:
+        condition: service_started
+    networks:
+      - hris-net
+
+  notification-api:
+    build:
+      context: .
+      dockerfile: src/Notification/HRIS.Notification.Api/Dockerfile
+    image: hris/notification-api:dev
+    container_name: hris-notification-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__NotificationDb: Server=sqlserver,1433;Database=HRIS_Notification;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
+      Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER:-hris}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
+      Smtp__Host: mailpit
+      Smtp__Port: 1025
+      Notification__WebBaseUrl: http://localhost:${GATEWAY_PORT:-8080}
+    ports:
+      - "${NOTIFICATION_PORT:-5109}:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks:
+      - hris-net
+
+  # Penangkap email untuk development: semua email dari Notification service muncul di UI-nya, tidak ada yang benar-benar terkirim.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: hris-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - hris-net
 
@@ -117,12 +191,14 @@ services:
       Services__IdentityApi: http://identity-api:8080
       Services__EmployeeApi: http://employee-api:8080
       Services__AttendanceApi: http://attendance-api:8080
+      Services__PayrollApi: http://payroll-api:8080
     volumes:
       - web-keys:/keys
     depends_on:
       - identity-api
       - employee-api
       - attendance-api
+      - payroll-api
     networks:
       - hris-net
 

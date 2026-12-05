@@ -26,3 +26,8 @@ document.querySelectorAll('select[data-filters]').forEach(function (dept) {
     dept.addEventListener('change', apply);
     apply();
 });
+
+// Tombol dengan data-print mencetak halaman (atau simpan sebagai PDF dari dialog cetak).
+document.querySelectorAll('[data-print]').forEach(function (btn) {
+    btn.addEventListener('click', function () { window.print(); });
+});

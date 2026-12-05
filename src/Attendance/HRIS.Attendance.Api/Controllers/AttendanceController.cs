@@ -33,6 +33,16 @@ public class AttendanceController(AttendanceService attendance, WorkCalendar cal
         return Ok(await attendance.MonthAsync(UserId, y, m, ct));
     }
 
+    /// <summary>Rekap sebulan per karyawan: hari hadir, menit terlambat, hari cuti di luar tanggungan.</summary>
+    [Authorize(Roles = AdminOrHR)]
+    [HttpGet("summary")]
+    public async Task<IActionResult> Summary([FromQuery] int year, [FromQuery] int month, CancellationToken ct)
+    {
+        if (month is < 1 or > 12 || year is < 2000 or > 2100)
+            return Problem(statusCode: 400, title: "Bulan atau tahun tidak valid.");
+        return Ok(await attendance.MonthSummaryAsync(year, month, ct));
+    }
+
     /// <summary>Rekap absensi semua karyawan pada satu tanggal. Default: hari ini.</summary>
     [Authorize(Roles = AdminOrHR)]
     [HttpGet]

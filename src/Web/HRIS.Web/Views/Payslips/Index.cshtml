@@ -1,0 +1,27 @@
+@model List<PayslipDto>
+@{
+    ViewData["Title"] = "Slip gaji";
+}
+<h1 class="h3 mb-3">Slip gaji</h1>
+
+<div class="card shadow-sm">
+    <ul class="list-group list-group-flush">
+        @if (Model.Count == 0)
+        {
+            <li class="list-group-item text-center text-body-secondary py-4">Belum ada slip gaji.</li>
+        }
+        @foreach (var p in Model)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                <div>
+                    <a asp-action="Details" asp-route-id="@p.Id" class="fw-semibold">@Display.Period(p.Year, p.Month)</a>
+                    <div class="small text-body-secondary">@p.PresentDays dari @p.WorkingDays hari kerja hadir</div>
+                </div>
+                <div class="text-end">
+                    <div class="small text-body-secondary">Gaji bersih</div>
+                    <div class="fw-semibold">@Display.Money(p.NetPay)</div>
+                </div>
+            </li>
+        }
+    </ul>
+</div>

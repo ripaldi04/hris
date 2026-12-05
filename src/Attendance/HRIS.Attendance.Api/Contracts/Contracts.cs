@@ -50,6 +50,9 @@ public record LeaveResponse(
     string? ReviewNote,
     DateTime CreatedAt);
 
+/// <summary>Rekap sebulan per karyawan, dipakai Payroll service.</summary>
+public record AttendanceSummaryResponse(Guid EmployeeId, int PresentDays, int LateMinutes, int UnpaidLeaveDays);
+
 public record LeaveBalanceResponse(int Year, int AnnualQuota, int Used, int Pending, int Remaining);
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)

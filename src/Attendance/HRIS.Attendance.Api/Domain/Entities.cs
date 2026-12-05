@@ -50,11 +50,14 @@ public class LeaveRequest
     public Guid UserId { get; set; }
     public EmployeeSnapshot Employee { get; set; } = new();
 
+    /// <summary>Email karyawan saat mengajukan, untuk notifikasi hasil peninjauan.</summary>
+    public string? EmployeeEmail { get; set; }
+
     public LeaveType Type { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
 
-    /// <summary>Jumlah hari kerja (Senin–Jumat) dalam rentang tanggal.</summary>
+    /// <summary>Jumlah hari kerja (Seninâ€“Jumat) dalam rentang tanggal.</summary>
     public int WorkingDays { get; set; }
     public string Reason { get; set; } = string.Empty;
 

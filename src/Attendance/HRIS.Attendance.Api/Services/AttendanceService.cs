@@ -102,6 +102,39 @@ public class AttendanceService(AppDbContext db, WorkCalendar calendar, IEmployee
         return new PagedResult<AttendanceResponse>(items, page, pageSize, total);
     }
 
+    /// <summary>
+    /// Rekap sebulan per karyawan untuk penggajian: jumlah hari hadir, total menit terlambat,
+    /// dan hari kerja cuti di luar tanggungan yang disetujui (hanya bagian yang jatuh di bulan itu).
+    /// </summary>
+    public async Task<List<AttendanceSummaryResponse>> MonthSummaryAsync(int year, int month, CancellationToken ct = default)
+    {
+        var first = new DateOnly(year, month, 1);
+        var last = first.AddMonths(1).AddDays(-1);
+
+        var presence = await db.Attendance.AsNoTracking()
+            .Where(a => a.WorkDate >= first && a.WorkDate <= last)
+            .GroupBy(a => a.Employee.EmployeeId)
+            .Select(g => new { EmployeeId = g.Key, Days = g.Count(), Late = g.Sum(a => a.LateMinutes) })
+            .ToListAsync(ct);
+
+        var unpaid = (await db.Leaves.AsNoTracking()
+                .Where(l => l.Type == LeaveType.Unpaid && l.Status == LeaveStatus.Approved &&
+                            l.StartDate <= last && l.EndDate >= first)
+                .Select(l => new { l.Employee.EmployeeId, l.StartDate, l.EndDate })
+                .ToListAsync(ct))
+            .GroupBy(l => l.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => WorkCalendar.WorkingDaysBetween(
+                l.StartDate > first ? l.StartDate : first,
+                l.EndDate < last ? l.EndDate : last)));
+
+        var ids = presence.Select(p => p.EmployeeId).Union(unpaid.Keys);
+        return ids.Select(id =>
+        {
+            var p = presence.SingleOrDefault(x => x.EmployeeId == id);
+            return new AttendanceSummaryResponse(id, p?.Days ?? 0, p?.Late ?? 0, unpaid.GetValueOrDefault(id));
+        }).ToList();
+    }
+
     private Task<LeaveRequest?> ApprovedLeaveOnAsync(Guid userId, DateOnly date, CancellationToken ct) =>
         db.Leaves.AsNoTracking().FirstOrDefaultAsync(l =>
             l.UserId == userId && l.Status == LeaveStatus.Approved && l.StartDate <= date && l.EndDate >= date, ct);
