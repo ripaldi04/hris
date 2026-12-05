@@ -1,0 +1,91 @@
+@model EmployeeListViewModel
+@{
+    ViewData["Title"] = "Karyawan";
+    var r = Model.Result;
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Karyawan</h1>
+    <a class="btn btn-primary" asp-action="Create">Tambah karyawan</a>
+</div>
+
+<form method="get" class="row g-2 mb-3" role="search">
+    <div class="col-md-5">
+        <label for="search" class="visually-hidden">Cari</label>
+        <input id="search" name="search" value="@Model.Search" class="form-control" placeholder="Cari nama, email, atau nomor karyawan" />
+    </div>
+    <div class="col-md-3">
+        <label for="departmentId" class="visually-hidden">Departemen</label>
+        <select id="departmentId" name="departmentId" class="form-select" asp-items="Model.Departments">
+            <option value="">Semua departemen</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="status" class="visually-hidden">Status</label>
+        <select id="status" name="status" class="form-select">
+            <option value="">Semua status</option>
+            @foreach (var s in EmploymentStatuses.All)
+            {
+                <option value="@s" selected="@(s == Model.Status)">@EmploymentStatuses.Label(s)</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-grid">
+        <button type="submit" class="btn btn-outline-primary">Terapkan</button>
+    </div>
+</form>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">No.</th>
+                    <th scope="col">Nama</th>
+                    <th scope="col">Departemen</th>
+                    <th scope="col">Jabatan</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (r.Items.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-body-secondary py-4">Tidak ada karyawan yang cocok.</td></tr>
+                }
+                @foreach (var e in r.Items)
+                {
+                    <tr>
+                        <td class="text-body-secondary">@e.EmployeeNumber</td>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@e.Id">@e.FullName</a>
+                            <div class="small text-body-secondary">@e.Email</div>
+                        </td>
+                        <td>@e.DepartmentName</td>
+                        <td>@e.PositionName</td>
+                        <td><span class="badge @EmploymentStatuses.Badge(e.Status)">@EmploymentStatuses.Label(e.Status)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (r.TotalPages > 1)
+{
+    <nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Halaman">
+        <span class="text-body-secondary small">@r.TotalCount karyawan · halaman @r.Page dari @r.TotalPages</span>
+        <ul class="pagination mb-0">
+            <li class="page-item @(r.Page <= 1 ? "disabled" : "")">
+                <a class="page-link" asp-route-page="@(r.Page - 1)" asp-route-search="@Model.Search"
+                   asp-route-departmentId="@Model.DepartmentId" asp-route-status="@Model.Status">Sebelumnya</a>
+            </li>
+            <li class="page-item @(r.Page >= r.TotalPages ? "disabled" : "")">
+                <a class="page-link" asp-route-page="@(r.Page + 1)" asp-route-search="@Model.Search"
+                   asp-route-departmentId="@Model.DepartmentId" asp-route-status="@Model.Status">Berikutnya</a>
+            </li>
+        </ul>
+    </nav>
+}
+else
+{
+    <p class="text-body-secondary small mt-3">@r.TotalCount karyawan</p>
+}

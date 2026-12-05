@@ -1,0 +1,14 @@
+@model EmployeeDto?
+@{
+    ViewData["Title"] = "Profil saya";
+}
+<h1 class="h3 mb-4">Profil saya</h1>
+
+@if (Model is null)
+{
+    <div class="alert alert-warning">Akun Anda belum terhubung ke data karyawan. Hubungi HR.</div>
+}
+else
+{
+    <partial name="_EmployeeCard" model="Model" />
+}

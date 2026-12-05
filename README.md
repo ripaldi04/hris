@@ -6,7 +6,8 @@ Repo: https://gitlab.com/ceritech-group/hris
 
 ## Status
 - Fase 1 selesai: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role).
-- Fase 2 berjalan: Employee service (karyawan, departemen, jabatan) sudah jalan. Berikutnya: halaman Web MVC.
+- Fase 2 selesai: Employee service (karyawan, departemen, jabatan) dan halaman Web MVC.
+- Berikutnya: Fase 3, Attendance service (absensi dan cuti).
 
 ## Struktur
 - `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification)
@@ -51,6 +52,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | SQL Server   | `localhost,1433`              | `sa` / `MSSQL_SA_PASSWORD`               |
 | RabbitMQ     | `localhost:5672`              | `RABBITMQ_USER` / `RABBITMQ_PASSWORD`    |
 | RabbitMQ UI  | http://localhost:15672        | sama dengan RabbitMQ                     |
+| **Aplikasi web** | **http://localhost:8080** | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 | Gateway      | http://localhost:8080/health  | -                                        |
 | Identity API | http://localhost:8080/api/identity/ | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 | Employee API | http://localhost:8080/api/employee/ | token JWT dari Identity API |
@@ -111,6 +113,26 @@ Catatan desain:
 - Karyawan dihubungkan ke akun login lewat `userId` (id user di Identity service). Satu akun untuk satu karyawan.
 - Jabatan milik satu departemen; karyawan harus memakai jabatan dari departemennya sendiri.
 - Saat database masih kosong, contoh departemen HR, IT, FIN beserta jabatannya dibuat otomatis.
+
+## Web MVC
+
+Aplikasi ASP.NET Core MVC (Razor View + Bootstrap) di `src/Web/HRIS.Web`, dibuka lewat http://localhost:8080.
+Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API dan Employee API.
+
+| Halaman              | Akses       | Isi                                                     |
+|----------------------|-------------|---------------------------------------------------------|
+| Masuk / Keluar       | publik      | login dengan akun Identity                              |
+| Beranda              | login       | Admin/HR: ringkasan jumlah karyawan; Employee: kartu jabatan |
+| Profil saya          | login       | data karyawan milik akun yang login                     |
+| Karyawan             | Admin, HR   | cari, filter, tambah, ubah, ubah status, hubungkan ke akun login |
+| Departemen, Jabatan  | login       | Admin/HR menambah dan mengubah; hanya Admin yang menghapus |
+
+Cara kerja login:
+- Web memanggil `POST /auth/login` di Identity API, lalu menyimpan access token dan refresh token di cookie login yang terenkripsi (HttpOnly).
+- Setiap panggilan API membawa access token. Kalau tersisa kurang dari 60 detik, token diperbarui dulu lewat refresh token.
+- Satu refresh token hanya ditukar sekali walaupun dua tab meminta bersamaan, supaya tidak memicu pencabutan semua sesi di Identity API.
+- Kalau refresh ditolak (misalnya user dinonaktifkan), user otomatis logout dan diarahkan ke halaman login.
+- Kunci enkripsi cookie disimpan di volume `web-keys`, jadi login tetap berlaku setelah container dibuat ulang.
 
 ## Perintah pengembangan
 

@@ -1,0 +1,77 @@
+@model EmployeeFormViewModel
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "Tambah karyawan" : $"Ubah {Model.FullName}";
+}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a asp-action="Index">Karyawan</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@(isNew ? "Tambah" : Model.EmployeeNumber)</li>
+    </ol>
+</nav>
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+
+<div class="card shadow-sm" style="max-width: 48rem">
+    <div class="card-body">
+        <form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2" role="alert"></div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="FullName" class="form-label"></label>
+                    <input asp-for="FullName" class="form-control" />
+                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Email" class="form-label"></label>
+                    <input asp-for="Email" class="form-control" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Phone" class="form-label"></label>
+                    <input asp-for="Phone" class="form-control" />
+                    <span asp-validation-for="Phone" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="HireDate" class="form-label"></label>
+                    <input asp-for="HireDate" type="date" class="form-control" />
+                    <span asp-validation-for="HireDate" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="DepartmentId" class="form-label"></label>
+                    <select asp-for="DepartmentId" asp-items="Model.Departments" class="form-select" data-filters="#PositionId">
+                        <option value="">Pilih departemen</option>
+                    </select>
+                    <span asp-validation-for="DepartmentId" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="PositionId" class="form-label"></label>
+                    <select asp-for="PositionId" class="form-select">
+                        <option value="">Pilih jabatan</option>
+                        @foreach (var p in Model.Positions)
+                        {
+                            <option value="@p.Id" data-department="@p.DepartmentId" selected="@(p.Id == Model.PositionId)">@p.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="PositionId" class="text-danger small"></span>
+                </div>
+                <div class="col-12">
+                    <label asp-for="UserId" class="form-label"></label>
+                    <select asp-for="UserId" asp-items="Model.Users" class="form-select" aria-describedby="userHelp">
+                        <option value="">Belum punya akun login</option>
+                    </select>
+                    <div id="userHelp" class="form-text">Hubungkan ke akun login supaya karyawan bisa melihat profilnya sendiri.</div>
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Simpan</button>
+                <a class="btn btn-outline-secondary" asp-action="@(isNew ? "Index" : "Details")" asp-route-id="@Model.Id">Batal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

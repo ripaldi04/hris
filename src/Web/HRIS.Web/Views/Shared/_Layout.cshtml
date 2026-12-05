@@ -1,0 +1,74 @@
+﻿@using HRIS.Web.Infrastructure
+@{
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    string Active(string c) => c == controller ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - HRIS</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="bg-body-tertiary">
+    @if (signedIn)
+    {
+        <nav class="navbar navbar-expand-md bg-white border-bottom mb-4">
+            <div class="container">
+                <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">HRIS</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Buka menu">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item"><a class="nav-link @Active("Home")" asp-controller="Home" asp-action="Index">Beranda</a></li>
+                        @if (canManage)
+                        {
+                            <li class="nav-item"><a class="nav-link @Active("Employees")" asp-controller="Employees" asp-action="Index">Karyawan</a></li>
+                        }
+                        <li class="nav-item"><a class="nav-link @Active("Departments")" asp-controller="Departments" asp-action="Index">Departemen</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Positions")" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
+                    </ul>
+                    <div class="d-flex align-items-center gap-3">
+                        <a class="text-body text-decoration-none small" asp-controller="Home" asp-action="Profile">
+                            @User.Identity!.Name
+                            <span class="text-body-secondary">· @string.Join(", ", User.FindAll("role").Select(c => c.Value))</span>
+                        </a>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Keluar</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    }
+
+    <main class="container pb-5">
+        @if (TempData["Success"] is string ok)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="status">
+                @ok
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            </div>
+        }
+        @if (TempData["Error"] is string err)
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @err
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+            </div>
+        }
+        @RenderBody()
+    </main>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

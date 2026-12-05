@@ -1,0 +1,61 @@
+﻿@model DashboardViewModel
+@{
+    ViewData["Title"] = "Beranda";
+    var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
+}
+<h1 class="h3 mb-4">Halo, @User.Identity!.Name</h1>
+
+@if (canManage)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-sm-4">
+            <div class="card shadow-sm h-100"><div class="card-body">
+                <div class="text-body-secondary small">Total karyawan</div>
+                <div class="display-6">@Model.TotalEmployees</div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card shadow-sm h-100"><div class="card-body">
+                <div class="text-body-secondary small">Aktif</div>
+                <div class="display-6">@Model.ActiveEmployees</div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card shadow-sm h-100"><div class="card-body">
+                <div class="text-body-secondary small">Cuti panjang</div>
+                <div class="display-6">@Model.OnLeaveEmployees</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Karyawan per departemen</span>
+            <a class="btn btn-primary btn-sm" asp-controller="Employees" asp-action="Create">Tambah karyawan</a>
+        </div>
+        <ul class="list-group list-group-flush">
+            @foreach (var d in Model.Departments)
+            {
+                <li class="list-group-item d-flex justify-content-between">
+                    <a asp-controller="Employees" asp-action="Index" asp-route-departmentId="@d.Id">@d.Name</a>
+                    <span class="text-body-secondary">@d.EmployeeCount orang</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+else if (Model.Me is not null)
+{
+    <div class="card shadow-sm" style="max-width: 32rem">
+        <div class="card-body">
+            <div class="text-body-secondary small">@Model.Me.EmployeeNumber</div>
+            <div class="fs-5">@Model.Me.PositionName</div>
+            <div>@Model.Me.DepartmentName</div>
+            <a class="btn btn-outline-primary btn-sm mt-3" asp-action="Profile">Lihat profil</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-warning">Akun Anda belum terhubung ke data karyawan. Hubungi HR.</div>
+}

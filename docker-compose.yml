@@ -83,6 +83,25 @@ services:
     networks:
       - hris-net
 
+  web:
+    build:
+      context: .
+      dockerfile: src/Web/HRIS.Web/Dockerfile
+    image: hris/web:dev
+    container_name: hris-web
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Services__IdentityApi: http://identity-api:8080
+      Services__EmployeeApi: http://employee-api:8080
+    volumes:
+      - web-keys:/keys
+    depends_on:
+      - identity-api
+      - employee-api
+    networks:
+      - hris-net
+
   gateway:
     image: nginx:1.27-alpine
     container_name: hris-gateway
@@ -90,6 +109,7 @@ services:
     depends_on:
       - identity-api
       - employee-api
+      - web
     ports:
       - "${GATEWAY_PORT:-8080}:80"
     volumes:
@@ -105,6 +125,7 @@ services:
 volumes:
   sqlserver-data:
   rabbitmq-data:
+  web-keys:
 
 networks:
   hris-net:

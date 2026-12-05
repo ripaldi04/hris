@@ -1,0 +1,35 @@
+@model EmployeeDto
+@{
+    ViewData["Title"] = Model.FullName;
+}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a asp-action="Index">Karyawan</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@Model.FullName</li>
+    </ol>
+</nav>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <partial name="_EmployeeCard" model="Model" />
+        <a class="btn btn-outline-primary mt-3" asp-action="Edit" asp-route-id="@Model.Id">Ubah data</a>
+    </div>
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h6">Ubah status kepegawaian</h2>
+                <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post">
+                    <label for="status" class="visually-hidden">Status baru</label>
+                    <select id="status" name="status" class="form-select mb-2">
+                        @foreach (var s in EmploymentStatuses.All)
+                        {
+                            <option value="@s" selected="@(s == Model.Status)">@EmploymentStatuses.Label(s)</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-outline-secondary w-100">Simpan status</button>
+                </form>
+                <p class="small text-body-secondary mt-2 mb-0">Data karyawan tidak dihapus; hanya statusnya yang berubah.</p>
+            </div>
+        </div>
+    </div>
+</div>
