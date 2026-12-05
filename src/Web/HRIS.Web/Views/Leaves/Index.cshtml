@@ -1,0 +1,101 @@
+@model MyLeavesViewModel
+@{
+    ViewData["Title"] = "Cuti";
+    var b = Model.Balance;
+}
+<h1 class="h3 mb-4">Cuti</h1>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        @if (b is not null)
+        {
+            <div class="card shadow-sm mb-4">
+                <div class="card-body">
+                    <div class="text-body-secondary small">Sisa cuti tahunan @b.Year</div>
+                    <div class="display-6">@b.Remaining <span class="fs-5 text-body-secondary">/ @b.AnnualQuota hari</span></div>
+                    <div class="small text-body-secondary">Terpakai @b.Used hari · menunggu persetujuan @b.Pending hari</div>
+                </div>
+            </div>
+        }
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h5">Ajukan cuti</h2>
+                <form asp-action="Create" method="post" novalidate>
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2" role="alert"></div>
+                    <div class="mb-3">
+                        <label asp-for="Form.Type" class="form-label"></label>
+                        <select asp-for="Form.Type" class="form-select">
+                            @foreach (var t in LeaveLabels.Types)
+                            {
+                                <option value="@t">@LeaveLabels.Type(t)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col">
+                            <label asp-for="Form.StartDate" class="form-label"></label>
+                            <input asp-for="Form.StartDate" type="date" class="form-control" />
+                            <span asp-validation-for="Form.StartDate" class="text-danger small"></span>
+                        </div>
+                        <div class="col">
+                            <label asp-for="Form.EndDate" class="form-label"></label>
+                            <input asp-for="Form.EndDate" type="date" class="form-control" />
+                            <span asp-validation-for="Form.EndDate" class="text-danger small"></span>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Form.Reason" class="form-label"></label>
+                        <textarea asp-for="Form.Reason" class="form-control" rows="3"></textarea>
+                        <span asp-validation-for="Form.Reason" class="text-danger small"></span>
+                    </div>
+                    <p class="small text-body-secondary">Yang dihitung hanya hari kerja (Senin–Jumat). Cuti sakit dan cuti di luar tanggungan tidak memotong saldo cuti tahunan.</p>
+                    <button type="submit" class="btn btn-primary">Kirim pengajuan</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <h2 class="h5">Riwayat pengajuan</h2>
+        <div class="card shadow-sm">
+            <ul class="list-group list-group-flush">
+                @if (Model.Leaves.Count == 0)
+                {
+                    <li class="list-group-item text-body-secondary text-center py-4">Belum ada pengajuan cuti.</li>
+                }
+                @foreach (var l in Model.Leaves)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="fw-semibold">@LeaveLabels.Type(l.Type) · @l.WorkingDays hari</div>
+                                <div class="small">@Display.ShortDate(l.StartDate) – @Display.ShortDate(l.EndDate)</div>
+                                <div class="small text-body-secondary">@l.Reason</div>
+                                @if (l.ReviewedByName is not null)
+                                {
+                                    <div class="small text-body-secondary mt-1">
+                                        Ditinjau @l.ReviewedByName, @Display.Stamp(l.ReviewedAt)@(l.ReviewNote is null ? "" : $": “{l.ReviewNote}”")
+                                    </div>
+                                }
+                            </div>
+                            <div class="text-end">
+                                <span class="badge @LeaveLabels.Badge(l.Status)">@LeaveLabels.Status(l.Status)</span>
+                                @if (l.Status == "Pending")
+                                {
+                                    <form asp-action="Cancel" asp-route-id="@l.Id" method="post" class="mt-2" data-confirm="Batalkan pengajuan cuti ini?">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Batalkan</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

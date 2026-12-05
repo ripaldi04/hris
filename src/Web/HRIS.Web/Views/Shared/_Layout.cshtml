@@ -27,12 +27,27 @@
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item"><a class="nav-link @Active("Home")" asp-controller="Home" asp-action="Index">Beranda</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Attendance")" asp-controller="Attendance" asp-action="Index">Absensi</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Leaves")" asp-controller="Leaves" asp-action="Index">Cuti</a></li>
                         @if (canManage)
                         {
-                            <li class="nav-item"><a class="nav-link @Active("Employees")" asp-controller="Employees" asp-action="Index">Karyawan</a></li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle @(controller is "Employees" or "Departments" or "Positions" ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Kelola</a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">Karyawan</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">Departemen</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" asp-controller="Attendance" asp-action="Daily">Rekap absensi</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Leaves" asp-action="Approvals">Persetujuan cuti</a></li>
+                                </ul>
+                            </li>
                         }
-                        <li class="nav-item"><a class="nav-link @Active("Departments")" asp-controller="Departments" asp-action="Index">Departemen</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("Positions")" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
+                        else
+                        {
+                            <li class="nav-item"><a class="nav-link @Active("Departments")" asp-controller="Departments" asp-action="Index">Departemen</a></li>
+                            <li class="nav-item"><a class="nav-link @Active("Positions")" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
+                        }
                     </ul>
                     <div class="d-flex align-items-center gap-3">
                         <a class="text-body text-decoration-none small" asp-controller="Home" asp-action="Profile">

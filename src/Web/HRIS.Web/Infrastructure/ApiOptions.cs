@@ -7,6 +7,21 @@ public class ApiOptions
 
     public string IdentityApi { get; set; } = "http://localhost:5101";
     public string EmployeeApi { get; set; } = "http://localhost:5103";
+    public string AttendanceApi { get; set; } = "http://localhost:5105";
+}
+
+/// <summary>Tampilan tanggal dan jam dalam Bahasa Indonesia dan zona waktu kantor (WIB).</summary>
+public static class Display
+{
+    private static readonly System.Globalization.CultureInfo Id = new("id-ID");
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Jakarta");
+
+    public static string Date(DateOnly d) => d.ToString("dddd, d MMMM yyyy", Id);
+    public static string ShortDate(DateOnly d) => d.ToString("d MMM yyyy", Id);
+    public static string Time(DateTime? utc) =>
+        utc is null ? "-" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Zone).ToString("HH:mm");
+    public static string Stamp(DateTime? utc) =>
+        utc is null ? "-" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Zone).ToString("d MMM yyyy HH:mm", Id);
 }
 
 public static class AppRoles

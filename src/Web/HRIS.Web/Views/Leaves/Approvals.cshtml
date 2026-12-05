@@ -1,0 +1,70 @@
+@model LeaveApprovalViewModel
+@{
+    ViewData["Title"] = "Persetujuan cuti";
+    var r = Model.Result;
+    var myId = User.FindFirst("sub")?.Value;
+}
+<h1 class="h3 mb-3">Persetujuan cuti</h1>
+
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link @(Model.Status == "Pending" ? "active" : "")" asp-route-status="Pending">Menunggu</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Status == "Approved" ? "active" : "")" asp-route-status="Approved">Disetujui</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Status == "Rejected" ? "active" : "")" asp-route-status="Rejected">Ditolak</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Status == "All" ? "active" : "")" asp-route-status="All">Semua</a></li>
+</ul>
+
+<div class="card shadow-sm">
+    <ul class="list-group list-group-flush">
+        @if (r.Items.Count == 0)
+        {
+            <li class="list-group-item text-center text-body-secondary py-4">Tidak ada pengajuan.</li>
+        }
+        @foreach (var l in r.Items)
+        {
+            <li class="list-group-item py-3">
+                <div class="row g-3">
+                    <div class="col-md-7">
+                        <div class="d-flex gap-2 align-items-center">
+                            <span class="fw-semibold">@l.EmployeeName</span>
+                            <span class="small text-body-secondary">@l.EmployeeNumber · @l.DepartmentName</span>
+                        </div>
+                        <div>@LeaveLabels.Type(l.Type) · @l.WorkingDays hari kerja</div>
+                        <div class="small">@Display.ShortDate(l.StartDate) – @Display.ShortDate(l.EndDate)</div>
+                        <div class="small text-body-secondary">“@l.Reason”</div>
+                        @if (l.ReviewedByName is not null)
+                        {
+                            <div class="small text-body-secondary mt-1">Ditinjau @l.ReviewedByName, @Display.Stamp(l.ReviewedAt)@(l.ReviewNote is null ? "" : $": “{l.ReviewNote}”")</div>
+                        }
+                    </div>
+                    <div class="col-md-5">
+                        @if (l.Status == "Pending")
+                        {
+                            <form asp-action="Review" asp-route-id="@l.Id" method="post">
+                                <label for="note-@l.Id" class="visually-hidden">Catatan</label>
+                                <input id="note-@l.Id" name="note" class="form-control form-control-sm mb-2" placeholder="Catatan (opsional)" maxlength="500" />
+                                <div class="d-flex gap-2">
+                                    <button type="submit" name="approve" value="true" class="btn btn-sm btn-success">Setujui</button>
+                                    <button type="submit" name="approve" value="false" class="btn btn-sm btn-outline-danger">Tolak</button>
+                                </div>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="badge @LeaveLabels.Badge(l.Status)">@LeaveLabels.Status(l.Status)</span>
+                        }
+                    </div>
+                </div>
+            </li>
+        }
+    </ul>
+</div>
+
+@if (r.TotalPages > 1)
+{
+    <nav class="mt-3" aria-label="Halaman">
+        <ul class="pagination">
+            <li class="page-item @(r.Page <= 1 ? "disabled" : "")"><a class="page-link" asp-route-page="@(r.Page - 1)" asp-route-status="@Model.Status">Sebelumnya</a></li>
+            <li class="page-item @(r.Page >= r.TotalPages ? "disabled" : "")"><a class="page-link" asp-route-page="@(r.Page + 1)" asp-route-status="@Model.Status">Berikutnya</a></li>
+        </ul>
+    </nav>
+}

@@ -7,7 +7,8 @@ Repo: https://gitlab.com/ceritech-group/hris
 ## Status
 - Fase 1 selesai: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role).
 - Fase 2 selesai: Employee service (karyawan, departemen, jabatan) dan halaman Web MVC.
-- Berikutnya: Fase 3, Attendance service (absensi dan cuti).
+- Fase 3 selesai: Attendance service (absensi masuk/pulang, pengajuan dan persetujuan cuti) beserta halamannya di Web MVC.
+- Berikutnya: Fase 4, Payroll dan Notification lewat RabbitMQ.
 
 ## Struktur
 - `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification)
@@ -56,6 +57,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | Gateway      | http://localhost:8080/health  | -                                        |
 | Identity API | http://localhost:8080/api/identity/ | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 | Employee API | http://localhost:8080/api/employee/ | token JWT dari Identity API |
+| Attendance API | http://localhost:8080/api/attendance/ | token JWT dari Identity API |
 
 3. Mematikan container:
 
@@ -114,10 +116,37 @@ Catatan desain:
 - Jabatan milik satu departemen; karyawan harus memakai jabatan dari departemennya sendiri.
 - Saat database masih kosong, contoh departemen HR, IT, FIN beserta jabatannya dibuat otomatis.
 
+## Attendance service
+
+Web API berbasis controller di `src/Attendance/HRIS.Attendance.Api`, database `HRIS_Attendance`. Lewat gateway, semua endpoint diawali `/api/attendance`.
+Data karyawan (nomor, nama, departemen) diambil dari `GET /employees/me` di Employee API dengan token user yang sama, lalu disimpan sebagai salinan di setiap catatan.
+
+| Method | Endpoint                    | Akses        | Keterangan                                        |
+|--------|-----------------------------|--------------|---------------------------------------------------|
+| GET    | `/attendance/today`         | login        | status absensi hari ini                           |
+| POST   | `/attendance/check-in`      | login        | absen masuk, terlambat dihitung otomatis          |
+| POST   | `/attendance/check-out`     | login        | absen pulang                                      |
+| GET    | `/attendance/me`            | login        | riwayat sebulan (`?year=&month=`)                 |
+| GET    | `/attendance`               | Admin, HR    | rekap harian (`?date=&departmentId=&page=`)       |
+| POST   | `/leaves`                   | login        | ajukan cuti: `Annual`, `Sick`, `Unpaid`           |
+| GET    | `/leaves/me`                | login        | riwayat pengajuan sendiri                         |
+| GET    | `/leaves/balance`           | login        | saldo cuti tahunan (`?year=`)                     |
+| POST   | `/leaves/{id}/cancel`       | login        | batalkan pengajuan sendiri yang masih menunggu    |
+| GET    | `/leaves`                   | Admin, HR    | semua pengajuan (`?status=&page=`)                |
+| POST   | `/leaves/{id}/approve`, `/reject` | Admin, HR | body `{ "note": "..." }`                     |
+
+Catatan desain:
+- Zona waktu `Asia/Jakarta` (WIB), hari kerja Senin–Jumat, jam kerja 08:00–17:00. Terlambat bila masuk lewat 08:15; menit terlambat dihitung dari 08:00. Semua bisa diubah di bagian `Attendance` pada `appsettings.json`.
+- Absen hanya bisa bila akun sudah dihubungkan ke data karyawan yang aktif, sekali sehari, di hari kerja, dan bukan di hari cuti yang disetujui.
+- Cuti tahunan 12 hari per tahun. Yang dihitung hanya hari kerja; satu pengajuan paling banyak 30 hari kerja dan tidak boleh melewati pergantian tahun.
+- Pengajuan yang bertumpuk dengan pengajuan lain (menunggu atau disetujui) ditolak. Saldo dicek ulang saat disetujui.
+- Peninjau tidak boleh menyetujui pengajuannya sendiri.
+- Penolakan karena aturan bisnis dikembalikan sebagai 400 atau 409, bukan 403. 403 hanya untuk role yang tidak cukup.
+
 ## Web MVC
 
 Aplikasi ASP.NET Core MVC (Razor View + Bootstrap) di `src/Web/HRIS.Web`, dibuka lewat http://localhost:8080.
-Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API dan Employee API.
+Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API, Employee API, dan Attendance API.
 
 | Halaman              | Akses       | Isi                                                     |
 |----------------------|-------------|---------------------------------------------------------|
@@ -126,6 +155,10 @@ Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API 
 | Profil saya          | login       | data karyawan milik akun yang login                     |
 | Karyawan             | Admin, HR   | cari, filter, tambah, ubah, ubah status, hubungkan ke akun login |
 | Departemen, Jabatan  | login       | Admin/HR menambah dan mengubah; hanya Admin yang menghapus |
+| Absensi              | login       | absen masuk/pulang dan riwayat per bulan                |
+| Cuti                 | login       | saldo cuti, form pengajuan, riwayat, batalkan pengajuan |
+| Rekap absensi        | Admin, HR   | absensi semua karyawan per tanggal dan departemen       |
+| Persetujuan cuti     | Admin, HR   | setujui atau tolak pengajuan dengan catatan             |
 
 Cara kerja login:
 - Web memanggil `POST /auth/login` di Identity API, lalu menyimpan access token dan refresh token di cookie login yang terenkripsi (HttpOnly).

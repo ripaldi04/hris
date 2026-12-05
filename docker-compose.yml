@@ -83,6 +83,28 @@ services:
     networks:
       - hris-net
 
+  attendance-api:
+    build:
+      context: .
+      dockerfile: src/Attendance/HRIS.Attendance.Api/Dockerfile
+    image: hris/attendance-api:dev
+    container_name: hris-attendance-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__AttendanceDb: Server=sqlserver,1433;Database=HRIS_Attendance;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
+      Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
+      Services__EmployeeApi: http://employee-api:8080
+    ports:
+      - "${ATTENDANCE_PORT:-5105}:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      employee-api:
+        condition: service_started
+    networks:
+      - hris-net
+
   web:
     build:
       context: .
@@ -94,11 +116,13 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       Services__IdentityApi: http://identity-api:8080
       Services__EmployeeApi: http://employee-api:8080
+      Services__AttendanceApi: http://attendance-api:8080
     volumes:
       - web-keys:/keys
     depends_on:
       - identity-api
       - employee-api
+      - attendance-api
     networks:
       - hris-net
 

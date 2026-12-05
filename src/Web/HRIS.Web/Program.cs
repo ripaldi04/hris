@@ -46,6 +46,8 @@ builder.Services.AddHttpClient<UsersApiClient>((sp, c) => UseBase(sp, c, o => o.
     .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient<EmployeeApiClient>((sp, c) => UseBase(sp, c, o => o.EmployeeApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<AttendanceApiClient>((sp, c) => UseBase(sp, c, o => o.AttendanceApi))
+    .AddHttpMessageHandler<BearerTokenHandler>();
 
 builder.Services.AddControllersWithViews(o => o.Filters.Add<ApiExceptionFilter>());
 builder.Services.AddHealthChecks();

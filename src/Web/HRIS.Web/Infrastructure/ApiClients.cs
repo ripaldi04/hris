@@ -73,6 +73,47 @@ public class UsersApiClient(HttpClient http) : ApiClientBase(http)
         (await SendAsync<List<UserDto>>(HttpMethod.Get, "users", ct: ct)).Value ?? [];
 }
 
+/// <summary>Attendance API: absensi dan cuti.</summary>
+public class AttendanceApiClient(HttpClient http) : ApiClientBase(http)
+{
+    public async Task<TodayDto> TodayAsync(CancellationToken ct = default) =>
+        (await SendAsync<TodayDto>(HttpMethod.Get, "attendance/today", ct: ct)).Value!;
+
+    public Task<ApiResult<AttendanceDto>> CheckInAsync(CancellationToken ct = default) =>
+        SendAsync<AttendanceDto>(HttpMethod.Post, "attendance/check-in", ct: ct);
+
+    public Task<ApiResult<AttendanceDto>> CheckOutAsync(CancellationToken ct = default) =>
+        SendAsync<AttendanceDto>(HttpMethod.Post, "attendance/check-out", ct: ct);
+
+    public async Task<List<AttendanceDto>> MonthAsync(int year, int month, CancellationToken ct = default) =>
+        (await SendAsync<List<AttendanceDto>>(HttpMethod.Get, $"attendance/me?year={year}&month={month}", ct: ct)).Value ?? [];
+
+    public async Task<PagedResult<AttendanceDto>> DailyAsync(DateOnly date, int? departmentId, int page, CancellationToken ct = default) =>
+        (await SendAsync<PagedResult<AttendanceDto>>(HttpMethod.Get,
+            $"attendance?date={date:yyyy-MM-dd}&page={page}{(departmentId is null ? "" : $"&departmentId={departmentId}")}", ct: ct)).Value
+        ?? new PagedResult<AttendanceDto>([], page, 50, 0, 0);
+
+    public Task<ApiResult<LeaveDto>> CreateLeaveAsync(object body, CancellationToken ct = default) =>
+        SendAsync<LeaveDto>(HttpMethod.Post, "leaves", body, ct);
+
+    public async Task<List<LeaveDto>> MyLeavesAsync(CancellationToken ct = default) =>
+        (await SendAsync<List<LeaveDto>>(HttpMethod.Get, "leaves/me", ct: ct)).Value ?? [];
+
+    public async Task<LeaveBalanceDto?> BalanceAsync(CancellationToken ct = default) =>
+        (await SendAsync<LeaveBalanceDto>(HttpMethod.Get, "leaves/balance", ct: ct)).Value;
+
+    public Task<ApiResult<LeaveDto>> CancelLeaveAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<LeaveDto>(HttpMethod.Post, $"leaves/{id}/cancel", ct: ct);
+
+    public async Task<PagedResult<LeaveDto>> LeavesAsync(string? status, int page, CancellationToken ct = default) =>
+        (await SendAsync<PagedResult<LeaveDto>>(HttpMethod.Get,
+            $"leaves?page={page}{(string.IsNullOrEmpty(status) ? "" : "&status=" + Uri.EscapeDataString(status))}", ct: ct)).Value
+        ?? new PagedResult<LeaveDto>([], page, 20, 0, 0);
+
+    public Task<ApiResult<LeaveDto>> ReviewLeaveAsync(Guid id, bool approve, string? note, CancellationToken ct = default) =>
+        SendAsync<LeaveDto>(HttpMethod.Post, $"leaves/{id}/{(approve ? "approve" : "reject")}", new { note }, ct);
+}
+
 /// <summary>Employee API: departemen, jabatan, dan karyawan.</summary>
 public class EmployeeApiClient(HttpClient http) : ApiClientBase(http)
 {

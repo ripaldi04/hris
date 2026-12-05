@@ -16,6 +16,50 @@ public record EmployeeDto(
     Guid Id, string EmployeeNumber, string FullName, string Email, string? Phone, DateOnly HireDate, string Status,
     int DepartmentId, string DepartmentName, int PositionId, string PositionName, Guid? UserId);
 
+public record AttendanceDto(
+    Guid Id, Guid EmployeeId, string EmployeeNumber, string EmployeeName, string DepartmentName, DateOnly WorkDate,
+    DateTime CheckInAt, DateTime? CheckOutAt, bool IsLate, int LateMinutes, double? WorkedHours);
+
+public record TodayDto(DateOnly WorkDate, bool IsWorkingDay, AttendanceDto? Record, LeaveDto? OnLeave, TimeOnly WorkStart, TimeOnly WorkEnd);
+
+public record LeaveDto(
+    Guid Id, Guid EmployeeId, string EmployeeNumber, string EmployeeName, string DepartmentName, string Type,
+    DateOnly StartDate, DateOnly EndDate, int WorkingDays, string Reason, string Status,
+    string? ReviewedByName, DateTime? ReviewedAt, string? ReviewNote, DateTime CreatedAt);
+
+public record LeaveBalanceDto(int Year, int AnnualQuota, int Used, int Pending, int Remaining);
+
+public static class LeaveLabels
+{
+    public static readonly string[] Types = ["Annual", "Sick", "Unpaid"];
+    public static readonly string[] Statuses = ["Pending", "Approved", "Rejected", "Cancelled"];
+
+    public static string Type(string t) => t switch
+    {
+        "Annual" => "Cuti tahunan",
+        "Sick" => "Sakit",
+        "Unpaid" => "Cuti di luar tanggungan",
+        _ => t,
+    };
+
+    public static string Status(string s) => s switch
+    {
+        "Pending" => "Menunggu",
+        "Approved" => "Disetujui",
+        "Rejected" => "Ditolak",
+        "Cancelled" => "Dibatalkan",
+        _ => s,
+    };
+
+    public static string Badge(string s) => s switch
+    {
+        "Pending" => "text-bg-warning",
+        "Approved" => "text-bg-success",
+        "Rejected" => "text-bg-danger",
+        _ => "text-bg-secondary",
+    };
+}
+
 public record PagedResult<T>(List<T> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 
 public static class EmploymentStatuses
