@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+.env
+appsettings.*.local.json
+pasang-tools.cmd
