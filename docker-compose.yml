@@ -64,12 +64,32 @@ services:
     networks:
       - hris-net
 
+  employee-api:
+    build:
+      context: .
+      dockerfile: src/Employee/HRIS.Employee.Api/Dockerfile
+    image: hris/employee-api:dev
+    container_name: hris-employee-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__EmployeeDb: Server=sqlserver,1433;Database=HRIS_Employee;User Id=sa;Password="${MSSQL_SA_PASSWORD}";TrustServerCertificate=True
+      Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
+    ports:
+      - "${EMPLOYEE_PORT:-5103}:8080"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks:
+      - hris-net
+
   gateway:
     image: nginx:1.27-alpine
     container_name: hris-gateway
     restart: unless-stopped
     depends_on:
       - identity-api
+      - employee-api
     ports:
       - "${GATEWAY_PORT:-8080}:80"
     volumes:

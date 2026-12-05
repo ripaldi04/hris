@@ -5,8 +5,8 @@ Project portofolio HRIS: ASP.NET Core MVC + microservices (.NET 10), SQL Server,
 Repo: https://gitlab.com/ceritech-group/hris
 
 ## Status
-Fase 1: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role) sudah jalan.
-Berikutnya: Fase 2, Employee service dan halaman Web MVC.
+- Fase 1 selesai: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role).
+- Fase 2 berjalan: Employee service (karyawan, departemen, jabatan) sudah jalan. Berikutnya: halaman Web MVC.
 
 ## Struktur
 - `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification)
@@ -53,6 +53,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | RabbitMQ UI  | http://localhost:15672        | sama dengan RabbitMQ                     |
 | Gateway      | http://localhost:8080/health  | -                                        |
 | Identity API | http://localhost:8080/api/identity/ | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
+| Employee API | http://localhost:8080/api/employee/ | token JWT dari Identity API |
 
 3. Mematikan container:
 
@@ -62,6 +63,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
    ```
 
    Setelah mengubah kode service, build ulang image-nya: `wsl docker compose up -d --build`.
+   Setelah mengubah `gateway/nginx.conf`, muat ulang Nginx: `wsl docker compose restart gateway`.
 
 ## Identity service
 
@@ -84,10 +86,36 @@ Catatan desain:
 - Access token berlaku 15 menit, refresh token 7 hari. Refresh token disimpan sebagai hash dan diganti setiap kali dipakai. Bila token lama dipakai ulang, semua sesi user itu dicabut.
 - Migration dijalankan otomatis saat service start.
 
-Perintah pengembangan:
+## Employee service
+
+Web API berbasis controller di `src/Employee/HRIS.Employee.Api`, database `HRIS_Employee`. Lewat gateway, semua endpoint diawali `/api/employee`.
+Service ini tidak membuat token; ia memvalidasi JWT dari Identity service dengan `JWT_KEY` yang sama.
+
+| Method | Endpoint                    | Akses        | Keterangan                                        |
+|--------|-----------------------------|--------------|---------------------------------------------------|
+| GET    | `/departments`              | login        | daftar departemen (`?includeInactive=true`)       |
+| POST/PUT | `/departments[/{id}]`     | Admin, HR    | buat/ubah departemen                              |
+| DELETE | `/departments/{id}`         | Admin        | hanya bila tidak punya jabatan dan karyawan       |
+| GET    | `/positions`                | login        | daftar jabatan (`?departmentId=`)                 |
+| POST/PUT | `/positions[/{id}]`       | Admin, HR    | buat/ubah jabatan                                 |
+| DELETE | `/positions/{id}`           | Admin        | hanya bila tidak dipakai karyawan                 |
+| GET    | `/employees`                | Admin, HR    | `?search=&departmentId=&status=&page=&pageSize=`  |
+| GET    | `/employees/{id}`           | Admin, HR    | detail karyawan                                   |
+| GET    | `/employees/me`             | login        | data karyawan milik akun yang login               |
+| POST/PUT | `/employees[/{id}]`       | Admin, HR    | tambah/ubah karyawan                              |
+| PUT    | `/employees/{id}/status`    | Admin, HR    | `Active`, `OnLeave`, `Resigned`, `Terminated`     |
+
+Catatan desain:
+- Nomor karyawan dibuat otomatis: `EMP-00001`, `EMP-00002`, ...
+- Data karyawan tidak dihapus; yang diubah statusnya.
+- Karyawan dihubungkan ke akun login lewat `userId` (id user di Identity service). Satu akun untuk satu karyawan.
+- Jabatan milik satu departemen; karyawan harus memakai jabatan dari departemennya sendiri.
+- Saat database masih kosong, contoh departemen HR, IT, FIN beserta jabatannya dibuat otomatis.
+
+## Perintah pengembangan
 
 ```
 dotnet test                                    # unit test
 dotnet tool restore                            # pasang dotnet-ef lokal
-dotnet ef migrations add NamaMigration --project src/Identity/HRIS.Identity.Api --output-dir Data/Migrations
+dotnet ef migrations add NamaMigration --project src/<Service>/HRIS.<Service>.Api --output-dir Data/Migrations
 ```
