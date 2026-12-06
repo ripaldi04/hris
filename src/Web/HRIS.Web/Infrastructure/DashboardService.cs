@@ -172,7 +172,8 @@ public class DashboardService(
                 ChartFormat.Hours, "Belum ada absensi pulang di bulan ini.", "Tanggal", Integer: false);
         }
 
-        d.Balance = await TryAsync("saldo cuti", () => attendance.BalanceAsync(ct));
+        // BalanceAsync boleh mengembalikan null (belum ada jatah cuti); TryAsync tetap meneruskan null itu apa adanya.
+        d.Balance = await TryAsync("saldo cuti", async () => (await attendance.BalanceAsync(ct))!);
         if (d.Balance is { } b)
         {
             d.Leave = new DonutModel(
