@@ -111,6 +111,8 @@ namespace HRIS.Employee.Api.Data.Migrations
 
                     b.HasIndex("PositionId");
 
+                    b.HasIndex("Status");
+
                     b.HasIndex("UserId")
                         .IsUnique()
                         .HasFilter("[UserId] IS NOT NULL");

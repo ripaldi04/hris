@@ -1,0 +1,26 @@
+@model string[]
+@{
+    ViewData["Title"] = "Kode cadangan";
+}
+<h1 class="h3 mb-3">Kode cadangan</h1>
+
+<div class="alert alert-warning">
+    Simpan kode ini di tempat aman (dicetak atau di pengelola password).
+    Kode ini <strong>hanya ditampilkan sekali</strong>. Setiap kode bisa dipakai satu kali untuk login bila HP hilang.
+</div>
+
+<div class="card mb-3" style="max-width:420px">
+    <div class="card-body">
+        <ul class="list-unstyled row row-cols-2 g-2 mb-0 font-monospace fs-5">
+            @foreach (var code in Model)
+            {
+                <li class="col">@code</li>
+            }
+        </ul>
+    </div>
+</div>
+
+<div class="d-print-none">
+    <button type="button" class="btn btn-outline-secondary" data-print>Cetak</button>
+    <a asp-action="Index" class="btn btn-primary">Sudah saya simpan</a>
+</div>

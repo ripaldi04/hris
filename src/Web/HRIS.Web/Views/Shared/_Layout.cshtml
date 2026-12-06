@@ -57,6 +57,7 @@
                             @User.Identity!.Name
                             <span class="text-body-secondary">· @string.Join(", ", User.FindAll("role").Select(c => c.Value))</span>
                         </a>
+                        <a class="text-body-secondary small" asp-controller="Security" asp-action="Index">Keamanan</a>
                         <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Keluar</button>
                         </form>

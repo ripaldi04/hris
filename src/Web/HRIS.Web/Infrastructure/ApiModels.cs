@@ -6,6 +6,20 @@ namespace HRIS.Web.Infrastructure;
 
 public record TokenResponse(string AccessToken, DateTime AccessTokenExpiresAt, string RefreshToken, DateTime RefreshTokenExpiresAt);
 
+/// <summary>Jawaban POST /auth/login: token (200) atau tantangan MFA (202).</summary>
+public record LoginReply(
+    string? AccessToken, DateTime AccessTokenExpiresAt, string? RefreshToken, DateTime RefreshTokenExpiresAt,
+    bool MfaRequired, string? MfaToken, DateTime? MfaTokenExpiresAt)
+{
+    public TokenResponse ToTokens() => new(AccessToken!, AccessTokenExpiresAt, RefreshToken!, RefreshTokenExpiresAt);
+}
+
+public record MfaStatusDto(bool Enabled, int RecoveryCodesLeft);
+
+public record MfaSetupDto(string Secret, string OtpAuthUri);
+
+public record MfaCodesDto(string[] RecoveryCodes);
+
 public record UserDto(Guid Id, string Email, string FullName, bool IsActive, string[] Roles, DateTime CreatedAt);
 
 public record DepartmentDto(int Id, string Code, string Name, bool IsActive, int EmployeeCount);

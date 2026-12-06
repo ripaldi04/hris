@@ -7,21 +7,39 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HRIS.Identity.Api.Controllers;
 
+/// <summary>Login, refresh token, logout, dan MFA.</summary>
 [ApiController]
 [Route("auth")]
-public class AuthController(AuthService auth, UserService users) : ControllerBase
+public class AuthController(AuthService auth, UserService users, MfaService mfa) : ControllerBase
 {
-    /// <summary>Login dengan email dan password. Mengembalikan access token dan refresh token.</summary>
+    /// <summary>Login dengan email dan password.</summary>
+    /// <remarks>
+    /// Tanpa MFA: mengembalikan access token dan refresh token.
+    /// Dengan MFA: mengembalikan <c>mfaRequired: true</c> dan <c>mfaToken</c> (berlaku 5 menit)
+    /// yang ditukar di <c>POST /auth/mfa/verify</c> bersama kode dari aplikasi authenticator.
+    /// </remarks>
     [HttpPost("login")]
     [ProducesResponseType<TokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<MfaChallengeResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login(LoginRequest req, CancellationToken ct)
     {
-        var tokens = await auth.LoginAsync(req.Email, req.Password, ct);
-        return tokens is null
-            ? Problem(statusCode: 401, title: "Email atau password salah.")
-            : Ok(tokens);
+        var result = await auth.LoginAsync(req.Email, req.Password, ct);
+        if (result is null)
+            return Problem(statusCode: 401, title: "Email atau password salah.");
+        if (result.MfaRequired)
+            return Accepted(new MfaChallengeResponse(true, result.MfaToken!, result.MfaTokenExpiresAt!.Value));
+        return Ok(result.Tokens);
     }
+
+    /// <summary>Langkah kedua login bila MFA aktif: kode 6 digit dari aplikasi, atau kode cadangan.</summary>
+    [HttpPost("mfa/verify")]
+    [ProducesResponseType<TokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> VerifyMfa(MfaVerifyRequest req, CancellationToken ct) =>
+        From(await mfa.VerifyLoginAsync(req.MfaToken, req.Code, ct));
 
     /// <summary>Menukar refresh token dengan pasangan token baru. Refresh token lama tidak bisa dipakai lagi.</summary>
     [HttpPost("refresh")]
@@ -50,11 +68,55 @@ public class AuthController(AuthService auth, UserService users) : ControllerBas
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
-        if (!Guid.TryParse(sub, out var id))
-            return Unauthorized();
-
+        if (CurrentUserId is not { } id) return Unauthorized();
         var user = await users.GetAsync(id, ct);
         return user is null ? Unauthorized() : Ok(user);
     }
+
+    /// <summary>Status MFA akun sendiri.</summary>
+    [Authorize]
+    [HttpGet("mfa")]
+    [ProducesResponseType<MfaStatusResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MfaStatus(CancellationToken ct) =>
+        CurrentUserId is { } id && await mfa.StatusAsync(id, ct) is { } s ? Ok(s) : Unauthorized();
+
+    /// <summary>Mulai mengaktifkan MFA: rahasia baru dan alamat otpauth:// untuk QR code.</summary>
+    [Authorize]
+    [HttpPost("mfa/setup")]
+    [ProducesResponseType<MfaSetupResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MfaSetup(CancellationToken ct) =>
+        CurrentUserId is { } id ? From(await mfa.SetupAsync(id, ct)) : Unauthorized();
+
+    /// <summary>Konfirmasi MFA dengan kode pertama dari aplikasi. Mengembalikan kode cadangan.</summary>
+    [Authorize]
+    [HttpPost("mfa/enable")]
+    [ProducesResponseType<MfaEnableResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> MfaEnable(MfaCodeRequest req, CancellationToken ct) =>
+        CurrentUserId is { } id ? From(await mfa.EnableAsync(id, req.Code, ct)) : Unauthorized();
+
+    /// <summary>Membuat ulang kode cadangan (kode lama tidak berlaku).</summary>
+    [Authorize]
+    [HttpPost("mfa/recovery-codes")]
+    [ProducesResponseType<MfaEnableResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MfaRecoveryCodes(MfaCodeRequest req, CancellationToken ct) =>
+        CurrentUserId is { } id ? From(await mfa.RegenerateRecoveryCodesAsync(id, req.Code, ct)) : Unauthorized();
+
+    /// <summary>Menonaktifkan MFA. Butuh password dan kode.</summary>
+    [Authorize]
+    [HttpPost("mfa/disable")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> MfaDisable(MfaDisableRequest req, CancellationToken ct)
+    {
+        if (CurrentUserId is not { } id) return Unauthorized();
+        var r = await mfa.DisableAsync(id, req.Password, req.Code, ct);
+        return r.Ok ? NoContent() : Problem(statusCode: r.Status, title: r.Error);
+    }
+
+    private Guid? CurrentUserId =>
+        Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : null;
+
+    private IActionResult From<T>(MfaResult<T> r) => r.Ok ? Ok(r.Value) : Problem(statusCode: r.Status, title: r.Error);
 }

@@ -1,0 +1,45 @@
+@model MfaSetupViewModel
+@{
+    ViewData["Title"] = "Aktifkan verifikasi dua langkah";
+}
+<h1 class="h3 mb-4">Aktifkan verifikasi dua langkah</h1>
+
+<div class="card">
+    <div class="card-body">
+        <div class="row g-4 align-items-center">
+            <div class="col-md-auto text-center">
+                <div class="border rounded p-2 bg-white d-inline-block" style="width:236px" role="img" aria-label="QR code untuk aplikasi authenticator">
+                    @Html.Raw(Model.QrSvg)
+                </div>
+            </div>
+            <div class="col-md">
+                <ol class="mb-3">
+                    <li>Buka aplikasi authenticator di HP, pilih tambah akun, lalu pindai QR code ini.</li>
+                    <li>Tidak bisa memindai? Ketik kunci ini secara manual:
+                        <div class="font-monospace bg-body-tertiary rounded px-2 py-1 mt-1 text-break user-select-all">@Model.Secret</div>
+                    </li>
+                    <li>Masukkan kode 6 angka yang muncul di aplikasi.</li>
+                </ol>
+
+                <form asp-action="Enable" method="post" novalidate class="row g-2 align-items-start">
+                    <input type="hidden" asp-for="Secret" />
+                    <input type="hidden" asp-for="OtpAuthUri" />
+                    <div class="col-12"><div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 mb-0" role="alert"></div></div>
+                    <div class="col-sm-6">
+                        <label asp-for="Code" class="form-label"></label>
+                        <input asp-for="Code" class="form-control font-monospace" autocomplete="one-time-code" inputmode="numeric" autofocus />
+                        <span asp-validation-for="Code" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">Konfirmasi dan aktifkan</button>
+                        <a asp-action="Index" class="btn btn-link">Batal</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

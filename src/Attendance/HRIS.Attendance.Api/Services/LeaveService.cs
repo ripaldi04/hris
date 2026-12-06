@@ -134,8 +134,11 @@ public class LeaveService(AppDbContext db, WorkCalendar calendar, IEmployeeDirec
 
     public async Task<LeaveBalanceResponse> BalanceAsync(Guid userId, int year, CancellationToken ct = default)
     {
+        // Rentang tanggal (bukan StartDate.Year == year) supaya index (UserId, StartDate) bisa dipakai.
+        var from = new DateOnly(year, 1, 1);
+        var to = from.AddYears(1);
         var annual = await db.Leaves.AsNoTracking()
-            .Where(l => l.UserId == userId && l.Type == LeaveType.Annual && l.StartDate.Year == year &&
+            .Where(l => l.UserId == userId && l.Type == LeaveType.Annual && l.StartDate >= from && l.StartDate < to &&
                         (l.Status == LeaveStatus.Approved || l.Status == LeaveStatus.Pending))
             .Select(l => new { l.Status, l.WorkingDays })
             .ToListAsync(ct);

@@ -29,10 +29,10 @@ public class AccountController(IdentityClient identity, ILogger<AccountControlle
         if (!ModelState.IsValid)
             return View(model);
 
-        TokenResponse? tokens;
+        LoginReply? reply;
         try
         {
-            tokens = await identity.LoginAsync(model.Email, model.Password, ct);
+            reply = await identity.LoginAsync(model.Email, model.Password, ct);
         }
         catch (HttpRequestException ex)
         {
@@ -41,13 +41,62 @@ public class AccountController(IdentityClient identity, ILogger<AccountControlle
             return View(model);
         }
 
-        if (tokens is null)
+        if (reply is null)
         {
             ModelState.AddModelError(string.Empty, "Email atau password salah.");
             return View(model);
         }
 
-        await AuthSession.SignInAsync(HttpContext, tokens, model.RememberMe);
+        if (reply.MfaRequired)
+        {
+            // Password benar, tinggal kode MFA. Token MFA hanya berlaku 5 menit dan hanya bisa dipakai di /auth/mfa/verify.
+            ModelState.Clear();
+            return View("Mfa", new MfaLoginViewModel
+            {
+                MfaToken = reply.MfaToken!,
+                RememberMe = model.RememberMe,
+                ReturnUrl = model.ReturnUrl,
+            });
+        }
+
+        await AuthSession.SignInAsync(HttpContext, reply.ToTokens(), model.RememberMe);
+        return LocalRedirect(SafeReturnUrl(model.ReturnUrl));
+    }
+
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Mfa(MfaLoginViewModel model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+            return View(model);
+
+        ApiResult<TokenResponse> result;
+        try
+        {
+            result = await identity.VerifyMfaAsync(model.MfaToken, model.Code, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            log.LogError(ex, "Identity API tidak bisa dihubungi.");
+            ModelState.AddModelError(string.Empty, "Layanan login sedang tidak tersedia. Coba lagi sebentar.");
+            return View(model);
+        }
+
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized)
+        {
+            ViewData["Info"] = result.Error;
+            return View(nameof(Login), new LoginViewModel { ReturnUrl = model.ReturnUrl, RememberMe = model.RememberMe });
+        }
+        if (!result.Ok)
+        {
+            ModelState.AddModelError(string.Empty, result.Error ?? "Kode salah.");
+            ModelState.Remove(nameof(model.Code)); // supaya kolom kode dikosongkan
+            model.Code = string.Empty;
+            return View(model);
+        }
+
+        await AuthSession.SignInAsync(HttpContext, result.Value!, model.RememberMe);
         return LocalRedirect(SafeReturnUrl(model.ReturnUrl));
     }
 

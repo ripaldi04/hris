@@ -9,7 +9,7 @@ Repo: https://gitlab.com/ceritech-group/hris
 - Fase 2 selesai: Employee service (karyawan, departemen, jabatan) dan halaman Web MVC.
 - Fase 3 selesai: Attendance service (absensi masuk/pulang, pengajuan dan persetujuan cuti) beserta halamannya di Web MVC.
 - Fase 4 selesai: Payroll service (data gaji, penggajian bulanan, slip gaji) dan Notification service (email dari event RabbitMQ).
-- Berikutnya: Fase 5, MFA, test integrasi, dokumentasi OpenAPI, optimasi query, GitLab CI.
+- Fase 5 selesai: verifikasi dua langkah (MFA TOTP), integration test lewat HTTP, dokumentasi OpenAPI + Scalar, optimasi query dan index, GitLab CI.
 
 ## Struktur
 - `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification), serta `BuildingBlocks` (kontrak event, outbox, RabbitMQ)
@@ -88,12 +88,26 @@ Web API berbasis controller di `src/Identity/HRIS.Identity.Api`. Lewat gateway, 
 | POST   | `/users`                 | Admin, HR    | buat user (HR hanya boleh role Employee)     |
 | PUT    | `/users/{id}/roles`      | Admin        | ganti role, sesi user dicabut                |
 | PUT    | `/users/{id}/active`     | Admin        | aktif/nonaktifkan user, sesi user dicabut    |
+| POST   | `/auth/mfa/verify`       | publik       | langkah kedua login: token MFA + kode        |
+| GET    | `/auth/mfa`              | login        | status MFA dan sisa kode cadangan            |
+| POST   | `/auth/mfa/setup`        | login        | rahasia baru dan alamat `otpauth://` untuk QR |
+| POST   | `/auth/mfa/enable`       | login        | konfirmasi kode pertama, dapat 8 kode cadangan |
+| POST   | `/auth/mfa/recovery-codes` | login      | buat ulang kode cadangan                     |
+| POST   | `/auth/mfa/disable`      | login        | nonaktifkan MFA (butuh password + kode)      |
+| POST   | `/users/{id}/mfa/reset`  | Admin        | reset MFA user (HP hilang), sesi user dicabut |
 
 Catatan desain:
 - Tidak ada pendaftaran mandiri. Akun Admin pertama dibuat otomatis dari `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` saat database masih kosong. User lain dibuat oleh Admin atau HR.
 - Role: `Admin`, `HR`, `Employee`. Role ada di claim `role` pada JWT.
 - Access token berlaku 15 menit, refresh token 7 hari. Refresh token disimpan sebagai hash dan diganti setiap kali dipakai. Bila token lama dipakai ulang, semua sesi user itu dicabut.
 - Migration dijalankan otomatis saat service start.
+
+Verifikasi dua langkah (MFA):
+- TOTP standar RFC 6238 (6 angka, 30 detik), cocok dengan Google Authenticator, Microsoft Authenticator, Authy, dan sejenisnya.
+- Bila MFA aktif, `POST /auth/login` membalas **202** berisi `mfaToken` (berlaku 5 menit, audience khusus sehingga tidak bisa dipakai memanggil API). Token akses baru didapat dari `POST /auth/mfa/verify`.
+- Setiap kode hanya bisa dipakai sekali. Setelah 5 kode salah, verifikasi dikunci 5 menit (429).
+- Rahasia TOTP disimpan terenkripsi (ASP.NET Core Data Protection). Kuncinya ada di volume `identity-keys`, jadi jangan hapus volume itu selama ada user yang memakai MFA.
+- 8 kode cadangan (format `XXXXX-XXXXX`) disimpan sebagai hash, masing-masing sekali pakai.
 
 ## Employee service
 
@@ -209,18 +223,49 @@ Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API,
 | Slip gaji            | login       | daftar slip gaji final milik sendiri, cetak atau simpan PDF |
 | Penggajian           | Admin, HR   | hitung gaji per bulan, hitung ulang draf, finalkan      |
 | Data gaji            | Admin, HR   | di halaman detail karyawan: gaji pokok, tunjangan, uang makan |
+| Keamanan             | login       | aktifkan MFA lewat QR code, kode cadangan, nonaktifkan MFA |
 
 Cara kerja login:
 - Web memanggil `POST /auth/login` di Identity API, lalu menyimpan access token dan refresh token di cookie login yang terenkripsi (HttpOnly).
+- Bila MFA aktif, Web menampilkan halaman "Verifikasi dua langkah" lalu menukar kode di `POST /auth/mfa/verify`.
 - Setiap panggilan API membawa access token. Kalau tersisa kurang dari 60 detik, token diperbarui dulu lewat refresh token.
 - Satu refresh token hanya ditukar sekali walaupun dua tab meminta bersamaan, supaya tidak memicu pencabutan semua sesi di Identity API.
 - Kalau refresh ditolak (misalnya user dinonaktifkan), user otomatis logout dan diarahkan ke halaman login.
 - Kunci enkripsi cookie disimpan di volume `web-keys`, jadi login tetap berlaku setelah container dibuat ulang.
 
+## Dokumentasi API (OpenAPI + Scalar)
+
+Saat `ASPNETCORE_ENVIRONMENT=Development` (bawaan docker compose), setiap service punya:
+- dokumen OpenAPI di `/openapi/v1.json`
+- halaman Scalar di `/scalar` untuk membaca dan mencoba endpoint
+
+Buka langsung lewat port service, misalnya http://localhost:5101/scalar (Identity), :5103 (Employee), :5105 (Attendance), :5107 (Payroll), :5109 (Notification).
+Untuk endpoint yang butuh login: ambil `accessToken` dari `POST /auth/login` di Identity, lalu isi di bagian Authentication (Bearer).
+Deskripsi endpoint diambil dari komentar XML di controller.
+
+## Test
+
+- Unit test per service (logika bisnis, perhitungan gaji, TOTP, dan lain-lain).
+- Integration test Identity (`tests/HRIS.Identity.Tests/Integration`): API dijalankan utuh di memori dengan `WebApplicationFactory`
+  (routing, validasi, JWT, role, MFA, dokumen OpenAPI), hanya SQL Server yang diganti database InMemory.
+
+## GitLab CI
+
+`.gitlab-ci.yml` berjalan untuk Merge Request, branch `main`/`develop`, dan tag:
+1. **build**: `dotnet build` Release, warning dianggap error.
+2. **test**: semua test, hasilnya tampil di tab Tests pada Merge Request (JUnit) beserta cakupan kode (Cobertura).
+3. **docker**: build image setiap service. Di `main`/`develop`/tag, image di-push ke GitLab Container Registry (`$CI_REGISTRY_IMAGE/<service>`).
+
+Runner butuh executor Docker dengan mode privileged untuk job docker (docker-in-docker). Shared runner gitlab.com sudah memenuhi.
+
+## Optimasi query
+
+Lihat `docs/optimasi-query.md`: pola query yang dipakai, daftar index per service, dan perubahan di Fase 5.
+
 ## Perintah pengembangan
 
 ```
-dotnet test                                    # unit test
+dotnet test                                    # unit dan integration test
 dotnet tool restore                            # pasang dotnet-ef lokal
 dotnet ef migrations add NamaMigration --project src/<Service>/HRIS.<Service>.Api --output-dir Data/Migrations
 ```

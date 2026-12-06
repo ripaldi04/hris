@@ -22,6 +22,31 @@ namespace HRIS.Identity.Api.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("HRIS.Identity.Api.Domain.MfaRecoveryCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("MfaRecoveryCodes", (string)null);
+                });
+
             modelBuilder.Entity("HRIS.Identity.Api.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -119,6 +144,26 @@ namespace HRIS.Identity.Api.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("MfaEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MfaFailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MfaLastUsedStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("MfaLockedUntil")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MfaPendingSecret")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("MfaSecret")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -144,6 +189,17 @@ namespace HRIS.Identity.Api.Data.Migrations
                     b.HasIndex("RoleId");
 
                     b.ToTable("UserRoles");
+                });
+
+            modelBuilder.Entity("HRIS.Identity.Api.Domain.MfaRecoveryCode", b =>
+                {
+                    b.HasOne("HRIS.Identity.Api.Domain.User", "User")
+                        .WithMany("RecoveryCodes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HRIS.Identity.Api.Domain.RefreshToken", b =>
@@ -183,6 +239,8 @@ namespace HRIS.Identity.Api.Data.Migrations
 
             modelBuilder.Entity("HRIS.Identity.Api.Domain.User", b =>
                 {
+                    b.Navigation("RecoveryCodes");
+
                     b.Navigation("RefreshTokens");
 
                     b.Navigation("UserRoles");

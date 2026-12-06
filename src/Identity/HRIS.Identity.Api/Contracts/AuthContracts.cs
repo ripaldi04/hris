@@ -31,3 +31,21 @@ public record UserResponse(
     bool IsActive,
     string[] Roles,
     DateTime CreatedAt);
+
+/// <summary>Jawaban login bila MFA aktif: masukkan kode di POST /auth/mfa/verify.</summary>
+public record MfaChallengeResponse(bool MfaRequired, string MfaToken, DateTime MfaTokenExpiresAt);
+
+public record MfaVerifyRequest([Required] string MfaToken, [Required, MaxLength(20)] string Code);
+
+public record MfaCodeRequest([Required, MaxLength(20)] string Code);
+
+public record MfaDisableRequest([Required] string Password, [Required, MaxLength(20)] string Code);
+
+public record MfaStatusResponse(bool Enabled, int RecoveryCodesLeft);
+
+/// <param name="Secret">Rahasia Base32 untuk dimasukkan manual bila QR tidak bisa dipindai.</param>
+/// <param name="OtpAuthUri">Isi QR code (otpauth://...).</param>
+public record MfaSetupResponse(string Secret, string OtpAuthUri);
+
+/// <param name="RecoveryCodes">Kode cadangan sekali pakai. Hanya ditampilkan sekali.</param>
+public record MfaEnableResponse(string[] RecoveryCodes);

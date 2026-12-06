@@ -12,7 +12,7 @@ namespace HRIS.Identity.Api.Controllers;
 [ApiController]
 [Route("users")]
 [Authorize(Roles = $"{Roles.Admin},{Roles.HR}")]
-public class UsersController(UserService users) : ControllerBase
+public class UsersController(UserService users, MfaService mfa) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<UserResponse>> List(CancellationToken ct) => await users.ListAsync(ct);
@@ -57,4 +57,12 @@ public class UsersController(UserService users) : ControllerBase
         var user = await users.SetActiveAsync(id, req.IsActive, ct);
         return user is null ? NotFound() : Ok(user);
     }
+
+    /// <summary>Mereset MFA user (misalnya HP hilang). Semua sesi user dicabut.</summary>
+    [Authorize(Roles = Roles.Admin)]
+    [HttpPost("{id:guid}/mfa/reset")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResetMfa(Guid id, CancellationToken ct) =>
+        await mfa.ResetAsync(id, ct) ? NoContent() : NotFound();
 }

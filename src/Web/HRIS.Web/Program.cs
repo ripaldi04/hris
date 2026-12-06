@@ -42,6 +42,8 @@ static void UseBase(IServiceProvider sp, HttpClient c, Func<ApiOptions, string> 
 }
 
 builder.Services.AddHttpClient<IdentityClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi));
+builder.Services.AddHttpClient<AccountApiClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi))
+    .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient<UsersApiClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient<EmployeeApiClient>((sp, c) => UseBase(sp, c, o => o.EmployeeApi))

@@ -112,7 +112,7 @@ namespace HRIS.Attendance.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Status");
+                    b.HasIndex("Status", "CreatedAt");
 
                     b.HasIndex("UserId", "StartDate");
 

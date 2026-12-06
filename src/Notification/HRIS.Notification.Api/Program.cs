@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks;
 using System.Text;
 using HRIS.BuildingBlocks.Messaging;
 using HRIS.Notification.Api.Data;
@@ -50,14 +51,15 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Notification API", "Log notifikasi email yang dikirim dari event RabbitMQ."));
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    // Dokumentasi API: /openapi/v1.json dan halaman Scalar di /scalar.
+    app.MapApiDocs();
 }
 
 app.UseExceptionHandler();

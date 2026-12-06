@@ -6,6 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HRIS.Identity.Api.Services;
 
+/// <summary>Hasil login: token, atau tantangan MFA bila user mengaktifkan MFA.</summary>
+public record LoginResult(TokenResponse? Tokens, string? MfaToken = null, DateTime? MfaTokenExpiresAt = null)
+{
+    public bool MfaRequired => MfaToken is not null;
+}
+
 public class AuthService(
     AppDbContext db,
     TokenService tokens,
@@ -16,8 +22,11 @@ public class AuthService(
     private static readonly string DummyHash =
         new PasswordHasher<User>().HashPassword(new User(), "dummy-password-untuk-timing");
 
-    /// <returns>Token baru, atau null bila email/password salah atau user nonaktif.</returns>
-    public async Task<TokenResponse?> LoginAsync(string email, string password, CancellationToken ct = default)
+    /// <returns>
+    /// Null bila email/password salah atau user nonaktif. Bila MFA aktif, berisi token MFA
+    /// (bukan access token); kode MFA diperiksa di <see cref="MfaService.VerifyLoginAsync"/>.
+    /// </returns>
+    public async Task<LoginResult?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
         var normalized = email.Trim().ToLowerInvariant();
         var user = await db.Users
@@ -37,7 +46,14 @@ public class AuthService(
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
             user.PasswordHash = hasher.HashPassword(user, password);
 
-        return await IssueTokensAsync(user, ct);
+        if (user.MfaEnabled)
+        {
+            await db.SaveChangesAsync(ct);
+            var (mfaToken, expires) = tokens.CreateMfaToken(user);
+            return new LoginResult(null, mfaToken, expires);
+        }
+
+        return new LoginResult(await IssueTokensAsync(user, ct));
     }
 
     /// <summary>
@@ -96,7 +112,8 @@ public class AuthService(
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<TokenResponse> IssueTokensAsync(User user, CancellationToken ct, bool saveChanges = true)
+    /// <summary>Membuat access token dan refresh token. User harus sudah memuat UserRoles.Role.</summary>
+    public async Task<TokenResponse> IssueTokensAsync(User user, CancellationToken ct, bool saveChanges = true)
     {
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToArray();
         var (access, accessExp) = tokens.CreateAccessToken(user, roles);

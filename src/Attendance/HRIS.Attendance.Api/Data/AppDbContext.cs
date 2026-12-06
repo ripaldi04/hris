@@ -32,7 +32,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ReviewNote).HasMaxLength(500);
             e.Property(x => x.EmployeeEmail).HasMaxLength(200);
             e.HasIndex(x => new { x.UserId, x.StartDate });
-            e.HasIndex(x => x.Status);
+            // Daftar cuti untuk HR: filter status lalu urut tanggal pengajuan terbaru.
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
         });
 
         b.AddOutbox();

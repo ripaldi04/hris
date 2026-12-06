@@ -58,6 +58,8 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
     ports:
       - "${IDENTITY_PORT:-5101}:8080"
+    volumes:
+      - identity-keys:/keys
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -226,6 +228,7 @@ volumes:
   sqlserver-data:
   rabbitmq-data:
   web-keys:
+  identity-keys:
 
 networks:
   hris-net:

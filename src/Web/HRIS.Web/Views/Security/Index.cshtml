@@ -1,0 +1,87 @@
+@model SecurityViewModel
+@{
+    ViewData["Title"] = "Keamanan akun";
+}
+<h1 class="h3 mb-4">Keamanan akun</h1>
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+                <h2 class="h5">Verifikasi dua langkah (MFA)</h2>
+                <p class="text-body-secondary mb-0">
+                    Selain password, login juga meminta kode dari aplikasi authenticator di HP
+                    (Google Authenticator, Microsoft Authenticator, Authy, dan sejenisnya).
+                </p>
+            </div>
+            @if (Model.Enabled)
+            {
+                <span class="badge text-bg-success">Aktif</span>
+            }
+            else
+            {
+                <span class="badge text-bg-secondary">Belum aktif</span>
+            }
+        </div>
+
+        @if (!Model.Enabled)
+        {
+            <form asp-action="Setup" method="post" class="mt-3">
+                <button type="submit" class="btn btn-primary">Aktifkan verifikasi dua langkah</button>
+            </form>
+        }
+        else
+        {
+            <p class="mt-3 mb-0">Sisa kode cadangan: <strong>@Model.RecoveryCodesLeft</strong> dari 8.</p>
+            @if (Model.RecoveryCodesLeft <= 2)
+            {
+                <div class="alert alert-warning mt-2 mb-0">Kode cadangan hampir habis. Buat kode cadangan baru di bawah.</div>
+            }
+        }
+    </div>
+</div>
+
+@if (Model.Enabled)
+{
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Buat ulang kode cadangan</h2>
+                    <p class="small text-body-secondary">Kode cadangan lama tidak berlaku lagi.</p>
+                    <form asp-action="RecoveryCodes" method="post" novalidate>
+                        <div class="mb-3">
+                            <label asp-for="Regenerate.Code" class="form-label"></label>
+                            <input asp-for="Regenerate.Code" class="form-control" autocomplete="one-time-code" />
+                            <span asp-validation-for="Regenerate.Code" class="text-danger small"></span>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary">Buat kode baru</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100 border-danger-subtle">
+                <div class="card-body">
+                    <h2 class="h6">Nonaktifkan verifikasi dua langkah</h2>
+                    <p class="small text-body-secondary">Akun hanya dilindungi password setelah ini.</p>
+                    <form asp-action="Disable" method="post" novalidate data-confirm="Nonaktifkan verifikasi dua langkah?">
+                        <div class="mb-3">
+                            <label asp-for="Disable.Password" class="form-label"></label>
+                            <input asp-for="Disable.Password" class="form-control" autocomplete="current-password" />
+                            <span asp-validation-for="Disable.Password" class="text-danger small"></span>
+                        </div>
+                        <div class="mb-3">
+                            <label asp-for="Disable.Code" class="form-label"></label>
+                            <input asp-for="Disable.Code" class="form-control" autocomplete="one-time-code" />
+                            <span asp-validation-for="Disable.Code" class="text-danger small"></span>
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger">Nonaktifkan</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+}

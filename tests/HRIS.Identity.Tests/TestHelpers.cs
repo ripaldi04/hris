@@ -1,6 +1,8 @@
+using HRIS.Identity.Api.Contracts;
 using HRIS.Identity.Api.Data;
 using HRIS.Identity.Api.Domain;
 using HRIS.Identity.Api.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -26,6 +28,7 @@ public sealed class TestContext : IDisposable
     public TokenService Tokens { get; }
     public AuthService Auth { get; }
     public UserService Users { get; }
+    public MfaService Mfa { get; }
 
     public TestContext()
     {
@@ -37,6 +40,7 @@ public sealed class TestContext : IDisposable
         Tokens = new TokenService(Options.Create(Jwt), Clock);
         Auth = new AuthService(Db, Tokens, Hasher, Clock);
         Users = new UserService(Db, Hasher, Auth, Clock);
+        Mfa = new MfaService(Db, Auth, Tokens, Hasher, new EphemeralDataProtectionProvider(), Clock);
     }
 
     public async Task<User> AddUserAsync(string email = "budi@hris.test", string role = Roles.Employee, bool active = true)
@@ -49,6 +53,10 @@ public sealed class TestContext : IDisposable
         await Db.SaveChangesAsync();
         return user;
     }
+
+    /// <summary>Login tanpa MFA: langsung mengembalikan token.</summary>
+    public async Task<TokenResponse?> LoginAsync(string email, string password) =>
+        (await Auth.LoginAsync(email, password))?.Tokens;
 
     public void Dispose() => Db.Dispose();
 }

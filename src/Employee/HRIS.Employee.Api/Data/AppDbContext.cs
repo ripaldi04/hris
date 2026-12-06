@@ -36,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.Phone).HasMaxLength(30);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Status); // filter status di daftar karyawan
             e.HasIndex(x => x.UserId).IsUnique().HasFilter("[UserId] IS NOT NULL");
 
             e.HasOne(x => x.Department).WithMany(d => d.Employees)

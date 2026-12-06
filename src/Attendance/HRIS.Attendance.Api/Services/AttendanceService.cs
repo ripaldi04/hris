@@ -115,7 +115,7 @@ public class AttendanceService(AppDbContext db, WorkCalendar calendar, IEmployee
             .Where(a => a.WorkDate >= first && a.WorkDate <= last)
             .GroupBy(a => a.Employee.EmployeeId)
             .Select(g => new { EmployeeId = g.Key, Days = g.Count(), Late = g.Sum(a => a.LateMinutes) })
-            .ToListAsync(ct);
+            .ToDictionaryAsync(x => x.EmployeeId, ct);
 
         var unpaid = (await db.Leaves.AsNoTracking()
                 .Where(l => l.Type == LeaveType.Unpaid && l.Status == LeaveStatus.Approved &&
@@ -127,10 +127,11 @@ public class AttendanceService(AppDbContext db, WorkCalendar calendar, IEmployee
                 l.StartDate > first ? l.StartDate : first,
                 l.EndDate < last ? l.EndDate : last)));
 
-        var ids = presence.Select(p => p.EmployeeId).Union(unpaid.Keys);
+        // Dictionary, bukan SingleOrDefault di dalam loop (O(n²) untuk ratusan karyawan).
+        var ids = presence.Keys.Union(unpaid.Keys);
         return ids.Select(id =>
         {
-            var p = presence.SingleOrDefault(x => x.EmployeeId == id);
+            presence.TryGetValue(id, out var p);
             return new AttendanceSummaryResponse(id, p?.Days ?? 0, p?.Late ?? 0, unpaid.GetValueOrDefault(id));
         }).ToList();
     }

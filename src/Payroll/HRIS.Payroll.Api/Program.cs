@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks;
 using System.Text;
 using System.Text.Json.Serialization;
 using HRIS.BuildingBlocks.Messaging;
@@ -61,14 +62,15 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Payroll API", "Profil gaji, proses penggajian bulanan, dan slip gaji."));
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    // Dokumentasi API: /openapi/v1.json dan halaman Scalar di /scalar.
+    app.MapApiDocs();
 }
 
 app.UseExceptionHandler();

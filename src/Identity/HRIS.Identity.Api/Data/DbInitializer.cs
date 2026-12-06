@@ -18,7 +18,11 @@ public static class DbInitializer
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
         var log = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DbInitializer));
 
-        await db.Database.MigrateAsync(ct);
+        // Migration hanya untuk database relasional (SQL Server). Integration test memakai database InMemory.
+        if (db.Database.IsRelational())
+            await db.Database.MigrateAsync(ct);
+        else
+            await db.Database.EnsureCreatedAsync(ct);
 
         if (await db.Users.AnyAsync(ct))
             return;

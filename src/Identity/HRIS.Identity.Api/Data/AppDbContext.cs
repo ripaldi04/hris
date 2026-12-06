@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<MfaRecoveryCode> RecoveryCodes => Set<MfaRecoveryCode>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -18,6 +19,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
             e.Property(x => x.PasswordHash).IsRequired();
+            e.Property(x => x.MfaSecret).HasMaxLength(500);
+            e.Property(x => x.MfaPendingSecret).HasMaxLength(500);
+        });
+
+        b.Entity<MfaRecoveryCode>(e =>
+        {
+            e.ToTable("MfaRecoveryCodes");
+            e.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.CodeHash }).IsUnique();
+            e.HasOne(x => x.User).WithMany(u => u.RecoveryCodes).HasForeignKey(x => x.UserId);
         });
 
         b.Entity<Role>(e =>

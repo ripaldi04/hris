@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks;
 using System.Text;
 using System.Text.Json.Serialization;
 using HRIS.Attendance.Api.Data;
@@ -59,14 +60,15 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Attendance API", "Absensi masuk/pulang, rekap bulanan, serta pengajuan dan persetujuan cuti."));
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    // Dokumentasi API: /openapi/v1.json dan halaman Scalar di /scalar.
+    app.MapApiDocs();
 }
 
 app.UseExceptionHandler();

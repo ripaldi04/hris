@@ -12,7 +12,7 @@ public class AuthServiceTests
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
 
-        var result = await ctx.Auth.LoginAsync("  BUDI@hris.test ", TestContext.Password);
+        var result = await ctx.LoginAsync("  BUDI@hris.test ", TestContext.Password);
 
         Assert.NotNull(result);
         Assert.False(string.IsNullOrEmpty(result.AccessToken));
@@ -27,7 +27,7 @@ public class AuthServiceTests
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
 
-        Assert.Null(await ctx.Auth.LoginAsync(email, password));
+        Assert.Null(await ctx.LoginAsync(email, password));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class AuthServiceTests
         using var ctx = new TestContext();
         await ctx.AddUserAsync(active: false);
 
-        Assert.Null(await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password));
+        Assert.Null(await ctx.LoginAsync("budi@hris.test", TestContext.Password));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class AuthServiceTests
     {
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
-        var first = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var first = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
 
         var second = await ctx.Auth.RefreshAsync(first.RefreshToken);
 
@@ -58,7 +58,7 @@ public class AuthServiceTests
     {
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
-        var first = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var first = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
         var second = (await ctx.Auth.RefreshAsync(first.RefreshToken))!;
 
         await ctx.Auth.RefreshAsync(first.RefreshToken); // dipakai ulang: tanda token dicuri
@@ -72,7 +72,7 @@ public class AuthServiceTests
     {
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
-        var tokens = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var tokens = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
 
         ctx.Clock.Advance(TimeSpan.FromDays(8));
 
@@ -84,7 +84,7 @@ public class AuthServiceTests
     {
         using var ctx = new TestContext();
         await ctx.AddUserAsync();
-        var tokens = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var tokens = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
 
         await ctx.Auth.LogoutAsync(tokens.RefreshToken);
 
@@ -124,7 +124,7 @@ public class UserServiceTests
     {
         using var ctx = new TestContext();
         var budi = await ctx.AddUserAsync();
-        var tokens = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var tokens = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
 
         var (user, error) = await ctx.Users.SetRolesAsync(budi.Id, [Roles.HR]);
 
@@ -138,11 +138,11 @@ public class UserServiceTests
     {
         using var ctx = new TestContext();
         var budi = await ctx.AddUserAsync();
-        var tokens = (await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password))!;
+        var tokens = (await ctx.LoginAsync("budi@hris.test", TestContext.Password))!;
 
         await ctx.Users.SetActiveAsync(budi.Id, false);
 
         Assert.Null(await ctx.Auth.RefreshAsync(tokens.RefreshToken));
-        Assert.Null(await ctx.Auth.LoginAsync("budi@hris.test", TestContext.Password));
+        Assert.Null(await ctx.LoginAsync("budi@hris.test", TestContext.Password));
     }
 }

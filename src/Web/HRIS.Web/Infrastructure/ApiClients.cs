@@ -50,11 +50,19 @@ public abstract class ApiClientBase(HttpClient http)
 /// <summary>Panggilan ke Identity API yang tidak butuh token: login, refresh, logout.</summary>
 public class IdentityClient(HttpClient http) : ApiClientBase(http)
 {
-    public async Task<TokenResponse?> LoginAsync(string email, string password, CancellationToken ct = default)
+    /// <summary>
+    /// Login langkah pertama. Null bila email/password salah.
+    /// Bila MFA aktif, hasilnya berisi <see cref="LoginReply.MfaToken"/> dan belum ada token akses.
+    /// </summary>
+    public async Task<LoginReply?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
-        var r = await SendAsync<TokenResponse>(HttpMethod.Post, "auth/login", new { email, password }, ct);
+        var r = await SendAsync<LoginReply>(HttpMethod.Post, "auth/login", new { email, password }, ct);
         return r.Ok ? r.Value : null;
     }
+
+    /// <summary>Login langkah kedua: kode dari aplikasi authenticator atau kode cadangan.</summary>
+    public Task<ApiResult<TokenResponse>> VerifyMfaAsync(string mfaToken, string code, CancellationToken ct = default) =>
+        SendAsync<TokenResponse>(HttpMethod.Post, "auth/mfa/verify", new { mfaToken, code }, ct);
 
     public async Task<TokenResponse?> RefreshAsync(string refreshToken, CancellationToken ct = default)
     {
@@ -64,6 +72,25 @@ public class IdentityClient(HttpClient http) : ApiClientBase(http)
 
     public Task LogoutAsync(string refreshToken, CancellationToken ct = default) =>
         SendAsync<bool>(HttpMethod.Post, "auth/logout", new { refreshToken }, ct);
+}
+
+/// <summary>Pengaturan MFA akun sendiri di Identity API. Butuh token user yang login.</summary>
+public class AccountApiClient(HttpClient http) : ApiClientBase(http)
+{
+    public async Task<MfaStatusDto> MfaStatusAsync(CancellationToken ct = default) =>
+        (await SendAsync<MfaStatusDto>(HttpMethod.Get, "auth/mfa", ct: ct)).Value ?? new MfaStatusDto(false, 0);
+
+    public Task<ApiResult<MfaSetupDto>> MfaSetupAsync(CancellationToken ct = default) =>
+        SendAsync<MfaSetupDto>(HttpMethod.Post, "auth/mfa/setup", ct: ct);
+
+    public Task<ApiResult<MfaCodesDto>> MfaEnableAsync(string code, CancellationToken ct = default) =>
+        SendAsync<MfaCodesDto>(HttpMethod.Post, "auth/mfa/enable", new { code }, ct);
+
+    public Task<ApiResult<MfaCodesDto>> MfaRecoveryCodesAsync(string code, CancellationToken ct = default) =>
+        SendAsync<MfaCodesDto>(HttpMethod.Post, "auth/mfa/recovery-codes", new { code }, ct);
+
+    public Task<ApiResult<bool>> MfaDisableAsync(string password, string code, CancellationToken ct = default) =>
+        SendAsync<bool>(HttpMethod.Post, "auth/mfa/disable", new { password, code }, ct);
 }
 
 /// <summary>Data user di Identity API. Butuh token Admin atau HR.</summary>

@@ -1,8 +1,10 @@
+using HRIS.BuildingBlocks;
 using System.Text;
 using HRIS.Identity.Api.Data;
 using HRIS.Identity.Api.Domain;
 using HRIS.Identity.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -23,6 +25,13 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<MfaService>();
+
+// Kunci untuk mengenkripsi rahasia MFA. Di Docker disimpan di volume, supaya tidak hilang saat container dibuat ulang.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("hris-identity");
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
 builder.Services
@@ -44,14 +53,15 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Identity API", "Login JWT, refresh token, verifikasi dua langkah (MFA), serta manajemen user dan role."));
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    // Dokumentasi API: /openapi/v1.json dan halaman Scalar di /scalar.
+    app.MapApiDocs();
 }
 
 app.UseExceptionHandler();

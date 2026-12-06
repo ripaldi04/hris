@@ -41,6 +41,55 @@ public class TokenService(IOptions<JwtOptions> options, TimeProvider clock)
         return (new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
 
+    /// <summary>Audience khusus token MFA, supaya token ini tidak bisa dipakai untuk memanggil API.</summary>
+    public const string MfaAudience = "hris-mfa";
+    public const int MfaTokenMinutes = 5;
+
+    /// <summary>
+    /// Token sementara setelah password benar tetapi kode MFA belum dimasukkan.
+    /// Hanya bisa ditukar di POST /auth/mfa/verify.
+    /// </summary>
+    public (string Token, DateTime ExpiresAt) CreateMfaToken(User user)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var expires = now.AddMinutes(MfaTokenMinutes);
+        var token = new JwtSecurityToken(
+            issuer: _opt.Issuer,
+            audience: MfaAudience,
+            claims: [new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())],
+            notBefore: now,
+            expires: expires,
+            signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_opt.Key)), SecurityAlgorithms.HmacSha256));
+        return (new JwtSecurityTokenHandler().WriteToken(token), expires);
+    }
+
+    /// <returns>Id user, atau null bila token tidak valid atau kedaluwarsa.</returns>
+    public Guid? ReadMfaToken(string token)
+    {
+        var parameters = new TokenValidationParameters
+        {
+            ValidIssuer = _opt.Issuer,
+            ValidAudience = MfaAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_opt.Key)),
+            ClockSkew = TimeSpan.Zero,
+            LifetimeValidator = (notBefore, expires, _, _) =>
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                return (notBefore is null || notBefore <= now) && expires > now;
+            },
+        };
+        try
+        {
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
+            var principal = handler.ValidateToken(token, parameters, out _);
+            return Guid.TryParse(principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id) ? id : null;
+        }
+        catch (Exception ex) when (ex is SecurityTokenException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Membuat refresh token acak. Nilai asli dikirim ke klien, hash-nya disimpan di database.</summary>
     public (string Token, string Hash, DateTime ExpiresAt) CreateRefreshToken()
     {
