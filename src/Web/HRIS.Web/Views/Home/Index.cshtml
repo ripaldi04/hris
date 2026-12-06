@@ -1,61 +1,248 @@
 ﻿@model DashboardViewModel
 @{
-    ViewData["Title"] = "Beranda";
-    var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
+    ViewData["Title"] = "Dashboard";
+    var id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    string N(int? v) => v is null ? "—" : ChartFormat.Number(v.Value);
 }
-<h1 class="h3 mb-4">Halo, @User.Identity!.Name</h1>
 
-@if (canManage)
+@if (Model.Manager is { } m)
 {
-    <div class="row g-3 mb-4">
-        <div class="col-sm-4">
-            <div class="card shadow-sm h-100"><div class="card-body">
-                <div class="text-body-secondary small">Total karyawan</div>
-                <div class="display-6">@Model.TotalEmployees</div>
-            </div></div>
+    <section class="page-head" aria-labelledby="judul">
+        <div class="page-head-icon">@Icons.Get("chart", 28)</div>
+        <div class="page-head-text">
+            <h1 id="judul">Dashboard HRIS</h1>
+            <p>Ringkasan karyawan, kehadiran, cuti, dan penggajian per @m.Today.ToString("dddd, d MMMM yyyy", id).</p>
         </div>
-        <div class="col-sm-4">
-            <div class="card shadow-sm h-100"><div class="card-body">
-                <div class="text-body-secondary small">Aktif</div>
-                <div class="display-6">@Model.ActiveEmployees</div>
-            </div></div>
+        <div class="page-head-actions">
+            <a class="btn btn-outline-secondary" asp-controller="Attendance" asp-action="Daily">@Icons.Get("clock", 18) Rekap absensi</a>
+            <a class="btn btn-outline-secondary" asp-controller="Leaves" asp-action="Approvals">@Icons.Get("clipboard", 18) Persetujuan cuti</a>
+            <a class="btn btn-primary" asp-controller="Employees" asp-action="Create">@Icons.Get("plus", 18) Tambah karyawan</a>
         </div>
-        <div class="col-sm-4">
-            <div class="card shadow-sm h-100"><div class="card-body">
-                <div class="text-body-secondary small">Cuti panjang</div>
-                <div class="display-6">@Model.OnLeaveEmployees</div>
-            </div></div>
+    </section>
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("users")</div>
+                <div>
+                    <div class="stat-label">Total karyawan</div>
+                    <div class="stat-value">@N(m.TotalEmployees)</div>
+                    <div class="stat-sub">@(m.ActiveEmployees is null ? "Data tidak tersedia" : $"{m.ActiveEmployees} aktif")</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("calendar-check")</div>
+                <div>
+                    <div class="stat-label">Hadir hari ini</div>
+                    <div class="stat-value">@N(m.PresentToday)</div>
+                    <div class="stat-sub">
+                        @if (m.PresentToday is null) { <text>Data tidak tersedia</text> }
+                        else if (m.ActiveEmployees is > 0) { <text>dari @m.ActiveEmployees karyawan aktif</text> }
+                        else { <text>sudah absen masuk</text> }
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("clock")</div>
+                <div>
+                    <div class="stat-label">Terlambat hari ini</div>
+                    <div class="stat-value">@N(m.LateToday)</div>
+                    <div class="stat-sub">@(m.LateToday is null ? "Data tidak tersedia" : "absen masuk lewat jam kerja")</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("clipboard")</div>
+                <div>
+                    <div class="stat-label">Cuti menunggu persetujuan</div>
+                    <div class="stat-value">@N(m.PendingLeaves)</div>
+                    <div class="stat-sub">
+                        @if (m.PendingLeaves is null) { <text>Data tidak tersedia</text> }
+                        else { <a asp-controller="Leaves" asp-action="Approvals">Tinjau pengajuan</a> }
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">Karyawan per departemen</span>
-            <a class="btn btn-primary btn-sm" asp-controller="Employees" asp-action="Create">Tambah karyawan</a>
+    <div class="row g-3 mb-3">
+        <div class="col-xl-8">
+            @if (m.AttendanceTrend is not null) { <partial name="Charts/_ColumnChart" model="m.AttendanceTrend" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Kehadiran 7 hari kerja terakhir")" /> }
         </div>
-        <ul class="list-group list-group-flush">
-            @foreach (var d in Model.Departments)
-            {
-                <li class="list-group-item d-flex justify-content-between">
-                    <a asp-controller="Employees" asp-action="Index" asp-route-departmentId="@d.Id">@d.Name</a>
-                    <span class="text-body-secondary">@d.EmployeeCount orang</span>
-                </li>
-            }
-        </ul>
+        <div class="col-xl-4">
+            @if (m.EmployeeStatus is not null) { <partial name="Charts/_Donut" model="m.EmployeeStatus" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Status kepegawaian")" /> }
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            @if (m.Departments is not null) { <partial name="Charts/_BarList" model="m.Departments" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Karyawan per departemen")" /> }
+        </div>
+        <div class="col-lg-6">
+            @if (m.PayrollTrend is not null) { <partial name="Charts/_ColumnChart" model="m.PayrollTrend" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Total gaji bersih per periode")" /> }
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-xl-4">
+            @if (m.LeaveStatus is not null) { <partial name="Charts/_Donut" model="m.LeaveStatus" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Pengajuan cuti")" /> }
+        </div>
+        <div class="col-xl-8">
+            <div class="card chart-card">
+                <div class="card-body pb-0">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <h2 class="chart-title">Cuti menunggu persetujuan</h2>
+                            <p class="chart-sub">Pengajuan terbaru yang perlu ditinjau</p>
+                        </div>
+                        <a class="btn btn-outline-secondary btn-sm" asp-controller="Leaves" asp-action="Approvals">Lihat semua</a>
+                    </div>
+                </div>
+                @if (m.PendingList is null)
+                {
+                    <div class="card-body"><div class="chart-empty">Data belum bisa dimuat.</div></div>
+                }
+                else if (m.PendingList.Count == 0)
+                {
+                    <div class="card-body"><div class="chart-empty">Tidak ada pengajuan yang menunggu.</div></div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Karyawan</th>
+                                    <th scope="col">Jenis</th>
+                                    <th scope="col">Tanggal</th>
+                                    <th scope="col" class="text-end">Hari</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in m.PendingList)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold">@l.EmployeeName</div>
+                                            <div class="small text-body-secondary">@l.DepartmentName</div>
+                                        </td>
+                                        <td>@LeaveLabels.Type(l.Type)</td>
+                                        <td class="text-nowrap">@l.StartDate.ToString("d MMM", id) – @l.EndDate.ToString("d MMM yyyy", id)</td>
+                                        <td class="text-end">@l.WorkingDays</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
     </div>
 }
-else if (Model.Me is not null)
+else if (Model.Employee is { } e)
 {
-    <div class="card shadow-sm" style="max-width: 32rem">
-        <div class="card-body">
-            <div class="text-body-secondary small">@Model.Me.EmployeeNumber</div>
-            <div class="fs-5">@Model.Me.PositionName</div>
-            <div>@Model.Me.DepartmentName</div>
-            <a class="btn btn-outline-primary btn-sm mt-3" asp-action="Profile">Lihat profil</a>
+    var today = e.Today;
+    string todayStatus;
+    string todaySub;
+    if (today is null) { todayStatus = "—"; todaySub = "Data tidak tersedia"; }
+    else if (today.OnLeave is not null) { todayStatus = "Cuti"; todaySub = LeaveLabels.Type(today.OnLeave.Type); }
+    else if (today.Record is { } rec)
+    {
+        todayStatus = rec.CheckOutAt is null ? "Sudah masuk" : "Selesai";
+        todaySub = rec.IsLate ? $"terlambat {rec.LateMinutes} menit" : "tepat waktu";
+    }
+    else if (!today.IsWorkingDay) { todayStatus = "Libur"; todaySub = "bukan hari kerja"; }
+    else { todayStatus = "Belum absen"; todaySub = "jam masuk " + today.WorkStart.ToString("HH:mm"); }
+
+    <section class="page-head" aria-labelledby="judul">
+        <div class="page-head-icon">@Icons.Get("chart", 28)</div>
+        <div class="page-head-text">
+            <h1 id="judul">Halo, @e.Me.FullName</h1>
+            <p>@e.Me.PositionName · @e.Me.DepartmentName · @e.Me.EmployeeNumber</p>
+        </div>
+        <div class="page-head-actions">
+            <a class="btn btn-outline-secondary" asp-controller="Leaves" asp-action="Index">@Icons.Get("calendar", 18) Ajukan cuti</a>
+            <a class="btn btn-primary" asp-controller="Attendance" asp-action="Index">@Icons.Get("calendar-check", 18) Absensi</a>
+        </div>
+    </section>
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("calendar-check")</div>
+                <div>
+                    <div class="stat-label">Absensi hari ini</div>
+                    <div class="stat-value">@todayStatus</div>
+                    <div class="stat-sub">@todaySub</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("calendar")</div>
+                <div>
+                    <div class="stat-label">Sisa cuti tahunan</div>
+                    <div class="stat-value">@(e.Balance is null ? "—" : $"{e.Balance.Remaining} hari")</div>
+                    <div class="stat-sub">@(e.Balance is null ? "Data tidak tersedia" : $"dari kuota {e.Balance.AnnualQuota} hari")</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("users")</div>
+                <div>
+                    <div class="stat-label">Hadir bulan ini</div>
+                    <div class="stat-value">@(e.PresentThisMonth is null ? "—" : $"{e.PresentThisMonth} hari")</div>
+                    <div class="stat-sub">@e.MonthLabel</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="stat">
+                <div class="stat-icon">@Icons.Get("clock")</div>
+                <div>
+                    <div class="stat-label">Total terlambat</div>
+                    <div class="stat-value">@(e.LateMinutesThisMonth is null ? "—" : $"{e.LateMinutesThisMonth} menit")</div>
+                    <div class="stat-sub">@e.MonthLabel</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-xl-8">
+            @if (e.WorkHours is not null) { <partial name="Charts/_ColumnChart" model="e.WorkHours" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Jam kerja bulan ini")" /> }
+        </div>
+        <div class="col-xl-4">
+            @if (e.Leave is not null) { <partial name="Charts/_Donut" model="e.Leave" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Jatah cuti tahunan")" /> }
+        </div>
+    </div>
+    <div class="row g-3">
+        <div class="col-12">
+            @if (e.NetPay is not null) { <partial name="Charts/_ColumnChart" model="e.NetPay" /> }
+            else { <partial name="Charts/_Unavailable" model="@("Gaji bersih")" /> }
         </div>
     </div>
 }
 else
 {
-    <div class="alert alert-warning">Akun Anda belum terhubung ke data karyawan. Hubungi HR.</div>
+    <section class="page-head">
+        <div class="page-head-icon">@Icons.Get("user", 28)</div>
+        <div class="page-head-text">
+            <h1>Halo, @User.Identity!.Name</h1>
+            <p>Akun Anda belum terhubung ke data karyawan. Hubungi HR supaya absensi, cuti, dan slip gaji bisa dipakai.</p>
+        </div>
+    </section>
 }

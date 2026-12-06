@@ -1,0 +1,94 @@
+@model ColumnChartModel
+@{
+    var max = Model.Columns.Count == 0 ? 0 : Model.Columns.Max(c => c.Values.Sum());
+    var (top, step) = ChartFormat.NiceTicks(max, Model.Integer);
+    var ticks = new List<decimal>();
+    for (var t = 0m; t <= top; t += step) ticks.Add(t);
+    string Pct(decimal v) => (v / top * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    var dense = Model.Columns.Count > 12 ? "dense" : "";
+}
+<div class="card chart-card">
+    <div class="card-body">
+        <h2 class="chart-title">@Model.Title</h2>
+        @if (Model.Subtitle is not null) { <p class="chart-sub">@Model.Subtitle</p> }
+
+        @if (Model.IsEmpty)
+        {
+            <div class="chart-empty">@Model.EmptyText</div>
+        }
+        else
+        {
+            @if (Model.Series.Count > 1)
+            {
+                <div class="legend">
+                    @foreach (var s in Model.Series)
+                    {
+                        <span class="legend-item"><span class="swatch" style="background:@s.Color"></span>@s.Name</span>
+                    }
+                </div>
+            }
+            <div class="colchart" role="img" aria-label="@Model.Title">
+                <div class="colchart-axis" aria-hidden="true">
+                    @* Label terpanjang yang tidak terlihat: memberi lebar pada kolom sumbu (label lain diposisikan absolut). *@
+                    <span class="axis-sizer">@ticks.Select(Model.Format).MaxBy(x => x.Length)</span>
+                    @foreach (var t in ticks)
+                    {
+                        <span style="bottom:@Pct(t)">@Model.Format(t)</span>
+                    }
+                </div>
+                <div class="colchart-plot @dense">
+                    @foreach (var t in ticks)
+                    {
+                        <div class="colchart-grid @(t == 0 ? "base" : "")" style="bottom:@Pct(t)" aria-hidden="true"></div>
+                    }
+                    @foreach (var c in Model.Columns)
+                    {
+                        var lines = new List<string> { c.FullLabel };
+                        for (var i = 0; i < Model.Series.Count; i++)
+                        {
+                            lines.Add(Model.Series.Count > 1 ? $"{Model.Series[i].Name}: {Model.Detail(c.Values[i])}" : Model.Detail(c.Values[i]));
+                        }
+                        if (Model.Series.Count > 1) lines.Add($"Total: {Model.Detail(c.Values.Sum())}");
+                        var lastNonZero = Array.FindLastIndex(c.Values, v => v > 0);
+                        <div class="colchart-col" tabindex="0" data-tip="@string.Join("\n", lines)">
+                            @for (var i = 0; i < Model.Series.Count; i++)
+                            {
+                                if (c.Values[i] <= 0) continue;
+                                <div class="colchart-seg @(i == lastNonZero ? "top" : "")" style="height:@Pct(c.Values[i]);background:@Model.Series[i].Color"></div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="colchart-labels @dense" aria-hidden="true">
+                    @foreach (var c in Model.Columns)
+                    {
+                        <span>@c.Label</span>
+                    }
+                </div>
+            </div>
+
+            <details class="chart-data">
+                <summary>Lihat data</summary>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Model.LabelHeader</th>
+                                @foreach (var s in Model.Series) { <th scope="col" class="text-end">@s.Name</th> }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.Columns)
+                            {
+                                <tr>
+                                    <th scope="row" class="fw-normal">@c.FullLabel</th>
+                                    @foreach (var v in c.Values) { <td class="text-end">@Model.Detail(v)</td> }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    </div>
+</div>

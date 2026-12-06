@@ -37,7 +37,7 @@ services:
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
-      timeout: 5s
+      timeout: 20s   # ping RabbitMQ bisa lebih dari 5 detik saat laptop sibuk
       retries: 10
       start_period: 20s
     networks:

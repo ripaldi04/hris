@@ -53,6 +53,7 @@ builder.Services.AddHttpClient<AttendanceApiClient>((sp, c) => UseBase(sp, c, o 
 builder.Services.AddHttpClient<PayrollApiClient>((sp, c) => UseBase(sp, c, o => o.PayrollApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
 
+builder.Services.AddScoped<DashboardService>();
 builder.Services.AddControllersWithViews(o => o.Filters.Add<ApiExceptionFilter>());
 builder.Services.AddHealthChecks();
 

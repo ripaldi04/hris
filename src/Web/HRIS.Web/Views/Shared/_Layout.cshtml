@@ -3,7 +3,19 @@
     var signedIn = User.Identity?.IsAuthenticated == true;
     var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
-    string Active(string c) => c == controller ? "active" : "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    bool Is(string c, string? a = null) => c == controller && (a is null || a == action);
+    string Active(bool on) => on ? "active" : "";
+    string? Current(bool on) => on ? "page" : null;
+
+    var name = User.Identity?.Name ?? "";
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+    var roles = string.Join(", ", User.FindAll("role").Select(c => c.Value));
+    var email = User.FindFirst("email")?.Value;
+
+    var attendanceOpen = Is("Attendance") || Is("Leaves");
+    var employeesOpen = Is("Employees") || Is("Departments") || Is("Positions");
+    var payrollOpen = Is("Payroll") || Is("Payslips");
 }
 <!DOCTYPE html>
 <html lang="id">
@@ -13,78 +25,120 @@
     <title>@ViewData["Title"] - HRIS</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @* Dipasang sebelum halaman tampil supaya sidebar yang disembunyikan tidak berkedip. *@
+    <script>if (localStorage.getItem('hris-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed');</script>
 </head>
-<body class="bg-body-tertiary">
+<body class="@(signedIn ? "app" : "auth")">
     @if (signedIn)
     {
-        <nav class="navbar navbar-expand-md bg-white border-bottom mb-4 d-print-none">
-            <div class="container">
-                <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">HRIS</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
-                        aria-controls="mainNav" aria-expanded="false" aria-label="Buka menu">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav me-auto">
-                        <li class="nav-item"><a class="nav-link @Active("Home")" asp-controller="Home" asp-action="Index">Beranda</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("Attendance")" asp-controller="Attendance" asp-action="Index">Absensi</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("Leaves")" asp-controller="Leaves" asp-action="Index">Cuti</a></li>
-                        <li class="nav-item"><a class="nav-link @Active("Payslips")" asp-controller="Payslips" asp-action="Index">Slip gaji</a></li>
+        <aside class="sidebar d-print-none" id="sidebar" aria-label="Menu utama">
+            <a class="sidebar-brand" asp-controller="Home" asp-action="Index">HRIS</a>
+
+            <nav class="sidebar-nav">
+                <div class="sidebar-label">Menu utama</div>
+
+                <a class="side-link @Active(Is("Home", "Index"))" aria-current="@Current(Is("Home", "Index"))" asp-controller="Home" asp-action="Index">
+                    @Icons.Get("dashboard") <span>Dashboard</span>
+                </a>
+
+                <details class="side-group" open="@attendanceOpen">
+                    <summary class="side-link">@Icons.Get("calendar-check") <span>Kehadiran</span> @Icons.Get("chevron", 18, "side-chevron")</summary>
+                    <div class="side-sub">
+                        <a class="@Active(Is("Attendance", "Index"))" aria-current="@Current(Is("Attendance", "Index"))" asp-controller="Attendance" asp-action="Index">Absensi saya</a>
+                        <a class="@Active(Is("Leaves", "Index"))" aria-current="@Current(Is("Leaves", "Index"))" asp-controller="Leaves" asp-action="Index">Cuti saya</a>
                         @if (canManage)
                         {
-                            <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle @(controller is "Employees" or "Departments" or "Positions" or "Payroll" ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Kelola</a>
-                                <ul class="dropdown-menu">
-                                    <li><a class="dropdown-item" asp-controller="Employees" asp-action="Index">Karyawan</a></li>
-                                    <li><a class="dropdown-item" asp-controller="Departments" asp-action="Index">Departemen</a></li>
-                                    <li><a class="dropdown-item" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><a class="dropdown-item" asp-controller="Attendance" asp-action="Daily">Rekap absensi</a></li>
-                                    <li><a class="dropdown-item" asp-controller="Leaves" asp-action="Approvals">Persetujuan cuti</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><a class="dropdown-item" asp-controller="Payroll" asp-action="Index">Penggajian</a></li>
-                                </ul>
-                            </li>
+                            <a class="@Active(Is("Attendance", "Daily"))" aria-current="@Current(Is("Attendance", "Daily"))" asp-controller="Attendance" asp-action="Daily">Rekap absensi</a>
+                            <a class="@Active(Is("Leaves", "Approvals"))" aria-current="@Current(Is("Leaves", "Approvals"))" asp-controller="Leaves" asp-action="Approvals">Persetujuan cuti</a>
                         }
-                        else
-                        {
-                            <li class="nav-item"><a class="nav-link @Active("Departments")" asp-controller="Departments" asp-action="Index">Departemen</a></li>
-                            <li class="nav-item"><a class="nav-link @Active("Positions")" asp-controller="Positions" asp-action="Index">Jabatan</a></li>
-                        }
-                    </ul>
-                    <div class="d-flex align-items-center gap-3">
-                        <a class="text-body text-decoration-none small" asp-controller="Home" asp-action="Profile">
-                            @User.Identity!.Name
-                            <span class="text-body-secondary">· @string.Join(", ", User.FindAll("role").Select(c => c.Value))</span>
-                        </a>
-                        <a class="text-body-secondary small" asp-controller="Security" asp-action="Index">Keamanan</a>
-                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
-                            <button type="submit" class="btn btn-outline-secondary btn-sm">Keluar</button>
-                        </form>
                     </div>
+                </details>
+
+                <details class="side-group" open="@employeesOpen">
+                    <summary class="side-link">@Icons.Get("users") <span>Karyawan</span> @Icons.Get("chevron", 18, "side-chevron")</summary>
+                    <div class="side-sub">
+                        @if (canManage)
+                        {
+                            <a class="@Active(Is("Employees"))" aria-current="@Current(Is("Employees"))" asp-controller="Employees" asp-action="Index">Data karyawan</a>
+                        }
+                        <a class="@Active(Is("Departments"))" aria-current="@Current(Is("Departments"))" asp-controller="Departments" asp-action="Index">Departemen</a>
+                        <a class="@Active(Is("Positions"))" aria-current="@Current(Is("Positions"))" asp-controller="Positions" asp-action="Index">Jabatan</a>
+                    </div>
+                </details>
+
+                <details class="side-group" open="@payrollOpen">
+                    <summary class="side-link">@Icons.Get("wallet") <span>Penggajian</span> @Icons.Get("chevron", 18, "side-chevron")</summary>
+                    <div class="side-sub">
+                        <a class="@Active(Is("Payslips"))" aria-current="@Current(Is("Payslips"))" asp-controller="Payslips" asp-action="Index">Slip gaji</a>
+                        @if (canManage)
+                        {
+                            <a class="@Active(Is("Payroll"))" aria-current="@Current(Is("Payroll"))" asp-controller="Payroll" asp-action="Index">Proses gaji</a>
+                        }
+                    </div>
+                </details>
+
+                <div class="sidebar-label">Akun</div>
+                <a class="side-link @Active(Is("Home", "Profile"))" aria-current="@Current(Is("Home", "Profile"))" asp-controller="Home" asp-action="Profile">
+                    @Icons.Get("user") <span>Profil saya</span>
+                </a>
+                <a class="side-link @Active(Is("Security"))" aria-current="@Current(Is("Security"))" asp-controller="Security" asp-action="Index">
+                    @Icons.Get("shield") <span>Keamanan</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-user dropup">
+                <span class="avatar" aria-hidden="true">@initials</span>
+                <div class="sidebar-user-text">
+                    <div class="sidebar-user-name">@name</div>
+                    <div class="sidebar-user-sub">@(email ?? roles)</div>
                 </div>
+                <button class="sidebar-user-menu" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu akun">
+                    @Icons.Get("more")
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow">
+                    <li><span class="dropdown-item-text small text-body-secondary">Peran: @roles</span></li>
+                    <li><a class="dropdown-item" asp-controller="Home" asp-action="Profile">Profil saya</a></li>
+                    <li><a class="dropdown-item" asp-controller="Security" asp-action="Index">Keamanan</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="dropdown-item text-danger">Keluar</button>
+                        </form>
+                    </li>
+                </ul>
             </div>
-        </nav>
+        </aside>
+        <div class="sidebar-backdrop d-print-none" data-sidebar-close></div>
+
+        <div class="app-main">
+            <header class="topbar d-print-none">
+                <button class="topbar-icon" type="button" data-sidebar-toggle aria-controls="sidebar" aria-label="Buka atau tutup menu">
+                    @Icons.Get("panel")
+                </button>
+                <div class="topbar-title">@ViewData["Title"]</div>
+                <div class="ms-auto d-flex align-items-center gap-2">
+                    @if (canManage)
+                    {
+                        @await Component.InvokeAsync("PendingLeaves")
+                    }
+                </div>
+            </header>
+
+            <main class="app-content">
+                <partial name="_Alerts" />
+                @RenderBody()
+            </main>
+        </div>
+    }
+    else
+    {
+        <main class="auth-content">
+            <partial name="_Alerts" />
+            @RenderBody()
+        </main>
     }
 
-    <main class="container pb-5">
-        @if (TempData["Success"] is string ok)
-        {
-            <div class="alert alert-success alert-dismissible fade show" role="status">
-                @ok
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-            </div>
-        }
-        @if (TempData["Error"] is string err)
-        {
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                @err
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-            </div>
-        }
-        @RenderBody()
-    </main>
-
+    <div class="chart-tip" role="tooltip" hidden></div>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>

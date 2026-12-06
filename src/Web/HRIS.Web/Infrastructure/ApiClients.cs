@@ -132,10 +132,10 @@ public class AttendanceApiClient(HttpClient http) : ApiClientBase(http)
     public Task<ApiResult<LeaveDto>> CancelLeaveAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<LeaveDto>(HttpMethod.Post, $"leaves/{id}/cancel", ct: ct);
 
-    public async Task<PagedResult<LeaveDto>> LeavesAsync(string? status, int page, CancellationToken ct = default) =>
+    public async Task<PagedResult<LeaveDto>> LeavesAsync(string? status, int page, CancellationToken ct = default, int pageSize = 20) =>
         (await SendAsync<PagedResult<LeaveDto>>(HttpMethod.Get,
-            $"leaves?page={page}{(string.IsNullOrEmpty(status) ? "" : "&status=" + Uri.EscapeDataString(status))}", ct: ct)).Value
-        ?? new PagedResult<LeaveDto>([], page, 20, 0, 0);
+            $"leaves?page={page}&pageSize={pageSize}{(string.IsNullOrEmpty(status) ? "" : "&status=" + Uri.EscapeDataString(status))}", ct: ct)).Value
+        ?? new PagedResult<LeaveDto>([], page, pageSize, 0, 0);
 
     public Task<ApiResult<LeaveDto>> ReviewLeaveAsync(Guid id, bool approve, string? note, CancellationToken ct = default) =>
         SendAsync<LeaveDto>(HttpMethod.Post, $"leaves/{id}/{(approve ? "approve" : "reject")}", new { note }, ct);

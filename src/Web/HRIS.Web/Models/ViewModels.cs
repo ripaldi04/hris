@@ -22,15 +22,6 @@ public class LoginViewModel
     public string? ReturnUrl { get; set; }
 }
 
-public class DashboardViewModel
-{
-    public int TotalEmployees { get; set; }
-    public int ActiveEmployees { get; set; }
-    public int OnLeaveEmployees { get; set; }
-    public List<DepartmentDto> Departments { get; set; } = [];
-    public EmployeeDto? Me { get; set; }
-}
-
 public class EmployeeListViewModel
 {
     public PagedResult<EmployeeDto> Result { get; set; } = new([], 1, 20, 0, 0);

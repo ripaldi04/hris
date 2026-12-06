@@ -1,0 +1,11 @@
+@model int?
+@{
+    var label = Model is > 0 ? $"{Model} pengajuan cuti menunggu persetujuan" : "Tidak ada pengajuan cuti yang menunggu";
+}
+<a class="topbar-icon" asp-controller="Leaves" asp-action="Approvals" title="@label" aria-label="@label">
+    @Icons.Get("bell", 22)
+    @if (Model is > 0)
+    {
+        <span class="topbar-badge">@(Model > 99 ? "99+" : Model.ToString())</span>
+    }
+</a>

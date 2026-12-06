@@ -1,0 +1,31 @@
+@model BarListModel
+@{
+    var max = Model.Items.Count == 0 ? 0 : Model.Items.Max(i => i.Value);
+    string Pct(decimal v) => (max == 0 ? 0 : v / max * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+}
+<div class="card chart-card">
+    <div class="card-body">
+        <h2 class="chart-title">@Model.Title</h2>
+        @if (Model.Subtitle is not null) { <p class="chart-sub">@Model.Subtitle</p> }
+
+        @if (Model.IsEmpty)
+        {
+            <div class="chart-empty">@Model.EmptyText</div>
+        }
+        else
+        {
+            <div class="barlist">
+                @foreach (var item in Model.Items)
+                {
+                    <div class="barlist-row" tabindex="0" data-tip="@($"{item.Label}\n{Model.Format(item.Value)}")">
+                        <span class="barlist-label">@item.Label</span>
+                        <span class="barlist-track" aria-hidden="true">
+                            <span class="barlist-bar d-block" style="width:@Pct(item.Value);background:@Model.Color"></span>
+                        </span>
+                        <span class="barlist-value">@ChartFormat.Number(item.Value)</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

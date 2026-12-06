@@ -1,0 +1,52 @@
+@model DonutModel
+@{
+    // Lingkaran r=60 di kanvas 168x168. Tiap irisan digambar dengan stroke-dasharray,
+    // diberi celah 2px antar irisan supaya batasnya terlihat tanpa bergantung pada warna.
+    const double r = 60;
+    var circumference = 2 * Math.PI * r;
+    var total = (double)Model.Total;
+    var visible = Model.Slices.Where(s => s.Value > 0).ToList();
+    var gap = visible.Count > 1 ? 2.0 : 0.0;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    double offset = 0;
+}
+<div class="card chart-card">
+    <div class="card-body">
+        <h2 class="chart-title">@Model.Title</h2>
+        @if (Model.Subtitle is not null) { <p class="chart-sub">@Model.Subtitle</p> }
+
+        @if (Model.IsEmpty)
+        {
+            <div class="chart-empty">@Model.EmptyText</div>
+        }
+        else
+        {
+            <div class="donut">
+                <svg class="donut-svg" viewBox="0 0 168 168" role="img" aria-label="@Model.Title">
+                    <circle cx="84" cy="84" r="60" fill="none" stroke="#f1f3f6" stroke-width="18" />
+                    <g transform="rotate(-90 84 84)">
+                        @foreach (var s in visible)
+                        {
+                            var len = (double)s.Value / total * circumference;
+                            var dash = Math.Max(len - gap, 0.5);
+                            var pct = (double)s.Value / total;
+                            <circle class="seg" cx="84" cy="84" r="60" fill="none" stroke="@s.Color" stroke-width="18"
+                                    stroke-dasharray="@dash.ToString("0.##", inv) @((circumference - dash).ToString("0.##", inv))"
+                                    stroke-dashoffset="@((-offset).ToString("0.##", inv))"
+                                    tabindex="0" data-tip="@($"{s.Label}\n{Model.Format(s.Value)} ({pct:P0})")" />
+                            offset += len;
+                        }
+                    </g>
+                    <text x="84" y="84" text-anchor="middle" class="donut-center-value">@ChartFormat.Number(Model.Total)</text>
+                    <text x="84" y="104" text-anchor="middle" class="donut-center-label">@Model.CenterLabel</text>
+                </svg>
+                <ul class="donut-legend">
+                    @foreach (var s in Model.Slices)
+                    {
+                        <li><span class="swatch" style="background:@s.Color"></span>@s.Label <b>@ChartFormat.Number(s.Value)</b></li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+</div>

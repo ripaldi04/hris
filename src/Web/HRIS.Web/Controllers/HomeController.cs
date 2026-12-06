@@ -7,26 +7,19 @@ using Microsoft.AspNetCore.Mvc;
 namespace HRIS.Web.Controllers;
 
 [Authorize]
-public class HomeController(EmployeeApiClient api) : Controller
+public class HomeController(EmployeeApiClient api, DashboardService dashboard) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         var model = new DashboardViewModel();
-
         if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR))
         {
-            // Panggilan berurutan: token cukup diperbarui sekali di awal request.
-            model.TotalEmployees = (await api.EmployeesAsync(null, null, null, 1, 1, ct)).TotalCount;
-            model.ActiveEmployees = (await api.EmployeesAsync(null, null, "Active", 1, 1, ct)).TotalCount;
-            model.OnLeaveEmployees = (await api.EmployeesAsync(null, null, "OnLeave", 1, 1, ct)).TotalCount;
-            model.Departments = await api.DepartmentsAsync(ct: ct);
+            model.Manager = await dashboard.ManagerAsync(ct);
         }
         else
         {
-            var me = await api.MeAsync(ct);
-            model.Me = me.Ok ? me.Value : null;
+            model.Employee = await dashboard.EmployeeAsync(ct);
         }
-
         return View(model);
     }
 
