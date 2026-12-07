@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks.Audit;
 using HRIS.BuildingBlocks;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -35,6 +36,7 @@ builder.Services.AddHttpClient<IAttendanceClient, HttpAttendanceClient>(c => Con
 
 // Event PayslipIssued dikirim ke RabbitMQ lewat tabel outbox.
 builder.Services.AddOutboxPublisher<AppDbContext>(builder.Configuration);
+builder.Services.AddAuditContext();
 
 // Token dibuat oleh Identity service. Service ini hanya memvalidasi dengan kunci yang sama.
 var jwt = builder.Configuration.GetSection("Jwt");

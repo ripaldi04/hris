@@ -1,0 +1,143 @@
+@model ActivityViewModel
+@{
+    ViewData["Title"] = "Log aktivitas";
+    var tab = Model.Tab;
+}
+<div class="mb-3">
+    <h1 class="h3 mb-1">Log aktivitas</h1>
+    <p class="text-body-secondary mb-0">Catatan siapa melakukan apa dan kapan. Catatan tidak bisa diubah atau dihapus.</p>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link @(Model.IsLogins ? "" : "active")" aria-current="@(Model.IsLogins ? null : "page")"
+           asp-action="Index" asp-route-tab="@ActivityViewModel.ChangesTab">Perubahan data</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(Model.IsLogins ? "active" : "")" aria-current="@(Model.IsLogins ? "page" : null)"
+           asp-action="Index" asp-route-tab="@ActivityViewModel.LoginsTab">Riwayat login</a>
+    </li>
+</ul>
+
+<form method="get" class="row g-2 mb-3" role="search">
+    <input type="hidden" name="tab" value="@tab" />
+    <div class="col-md-4">
+        <label for="search" class="visually-hidden">Cari</label>
+        <input id="search" name="search" value="@Model.Search" class="form-control"
+               placeholder="@(Model.IsLogins ? "Cari email, nama, atau alamat IP" : "Cari nama, pelaku, atau keterangan")" />
+    </div>
+    <div class="col-md-3">
+        @if (Model.IsLogins)
+        {
+            <label for="result" class="visually-hidden">Hasil</label>
+            <select id="result" name="result" class="form-select">
+                <option value="">Semua hasil</option>
+                <option value="failed" selected="@(Model.Result == "failed")">Gagal saja</option>
+                <option value="success" selected="@(Model.Result == "success")">Berhasil saja</option>
+            </select>
+        }
+        else
+        {
+            <label for="group" class="visually-hidden">Jenis aktivitas</label>
+            <select id="group" name="group" class="form-select">
+                <option value="">Semua aktivitas</option>
+                @foreach (var g in AuditLabels.ActionGroups)
+                {
+                    <option value="@g.Value" selected="@(g.Value == Model.Group)">@g.Label</option>
+                }
+            </select>
+        }
+    </div>
+    <div class="col-6 col-md-2">
+        <label for="from" class="visually-hidden">Dari tanggal</label>
+        <input id="from" name="from" type="date" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" title="Dari tanggal" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label for="to" class="visually-hidden">Sampai tanggal</label>
+        <input id="to" name="to" type="date" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" title="Sampai tanggal" />
+    </div>
+    <div class="col-md-1 d-grid">
+        <button type="submit" class="btn btn-outline-primary">Cari</button>
+    </div>
+</form>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+
+@if (!Model.IsLogins && Model.Changes is { } changes)
+{
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col" class="text-nowrap">Waktu</th>
+                        <th scope="col">Pelaku</th>
+                        <th scope="col">Aktivitas</th>
+                        <th scope="col">Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (changes.Items.Count == 0)
+                    {
+                        <tr><td colspan="4" class="text-center text-body-secondary py-4">Belum ada aktivitas yang cocok.</td></tr>
+                    }
+                    @foreach (var a in changes.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap small">@Display.Stamp(a.OccurredAt)</td>
+                            <td class="small">@a.ActorName</td>
+                            <td><span class="badge text-bg-@AuditLabels.Tone(a.Action) bg-opacity-75">@a.ActionLabel</span></td>
+                            <td>
+                                <div>@a.Summary</div>
+                                <partial name="_AuditChanges" model="a.Changes" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <partial name="_Pager" model="@(new PagerModel(changes.Page, changes.TotalPages, changes.TotalCount, "aktivitas"))" />
+}
+
+@if (Model.IsLogins && Model.Logins is { } logins)
+{
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col" class="text-nowrap">Waktu</th>
+                        <th scope="col">Akun</th>
+                        <th scope="col">Hasil</th>
+                        <th scope="col">Alamat IP</th>
+                        <th scope="col">Perangkat</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (logins.Items.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center text-body-secondary py-4">Belum ada login yang cocok.</td></tr>
+                    }
+                    @foreach (var l in logins.Items)
+                    {
+                        <tr>
+                            <td class="text-nowrap small">@Display.Stamp(l.OccurredAt)</td>
+                            <td>
+                                <div>@(l.FullName ?? "(tidak terdaftar)")</div>
+                                <div class="small text-body-secondary">@l.Email</div>
+                            </td>
+                            <td><span class="badge @(l.Succeeded ? "text-bg-success" : "text-bg-danger")">@l.ResultLabel</span></td>
+                            <td class="small font-monospace">@(l.IpAddress ?? "-")</td>
+                            <td class="small" title="@l.UserAgent">@l.Device</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <partial name="_Pager" model="@(new PagerModel(logins.Page, logins.TotalPages, logins.TotalCount, "percobaan login"))" />
+}

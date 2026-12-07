@@ -78,6 +78,14 @@
                     </div>
                 </details>
 
+                @if (User.IsInRole(AppRoles.Admin))
+                {
+                    <div class="sidebar-label">Admin</div>
+                    <a class="side-link @Active(Is("Activity"))" aria-current="@Current(Is("Activity"))" asp-controller="Activity" asp-action="Index">
+                        @Icons.Get("history") <span>Log aktivitas</span>
+                    </a>
+                }
+
                 <div class="sidebar-label">Akun</div>
                 <a class="side-link @Active(Is("Home", "Profile"))" aria-current="@Current(Is("Home", "Profile"))" asp-controller="Home" asp-action="Profile">
                     @Icons.Get("user") <span>Profil saya</span>

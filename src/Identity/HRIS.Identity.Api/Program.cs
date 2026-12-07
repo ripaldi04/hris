@@ -1,4 +1,5 @@
 using HRIS.BuildingBlocks;
+using HRIS.BuildingBlocks.Audit;
 using HRIS.BuildingBlocks.Messaging;
 using System.Text;
 using HRIS.Identity.Api.Data;
@@ -28,6 +29,10 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MfaService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<LoginHistory>();
+
+// Pelaku aksi untuk audit trail dibaca dari token JWT request (juga mendaftarkan IHttpContextAccessor).
+builder.Services.AddAuditContext();
 builder.Services.AddOptions<AccountTokenOptions>()
     .Bind(builder.Configuration.GetSection(AccountTokenOptions.Section))
     .ValidateDataAnnotations()

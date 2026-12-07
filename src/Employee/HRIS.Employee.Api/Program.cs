@@ -1,4 +1,6 @@
 using HRIS.BuildingBlocks;
+using HRIS.BuildingBlocks.Audit;
+using HRIS.BuildingBlocks.Messaging;
 using System.Text;
 using System.Text.Json.Serialization;
 using HRIS.Employee.Api.Data;
@@ -16,6 +18,10 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<OrganizationService>();
 builder.Services.AddScoped<EmployeeService>();
+
+// Catatan audit dikirim lewat outbox ke RabbitMQ, lalu disimpan Audit service.
+builder.Services.AddAuditContext();
+builder.Services.AddOutboxPublisher<AppDbContext>(builder.Configuration);
 
 // Token dibuat oleh Identity service. Service ini hanya memvalidasi dengan kunci yang sama.
 var jwt = builder.Configuration.GetSection("Jwt");

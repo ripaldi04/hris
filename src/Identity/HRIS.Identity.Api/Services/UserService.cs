@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks.Audit;
 using HRIS.Identity.Api.Contracts;
 using HRIS.Identity.Api.Data;
 using HRIS.Identity.Api.Domain;
@@ -6,8 +7,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HRIS.Identity.Api.Services;
 
-public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthService auth, TimeProvider clock)
+public class UserService(
+    AppDbContext db,
+    IPasswordHasher<User> hasher,
+    AuthService auth,
+    TimeProvider clock,
+    IAuditContext? auditContext = null)
 {
+    private AuditActor Actor => auditContext?.Actor ?? AuditActor.System;
+
+    private static string RoleList(IEnumerable<string> names) => string.Join(", ", names.Order(StringComparer.Ordinal));
+
     public async Task<List<UserResponse>> ListAsync(CancellationToken ct = default) =>
         await db.Users
             .OrderBy(u => u.Email)
@@ -51,13 +61,17 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
         user.UserRoles = roles!.Select(r => new UserRole { Role = r }).ToList();
 
         db.Users.Add(user);
+        var roleList = RoleList(roles!.Select(r => r.Name));
+        db.AddAudit("identity", AuditActions.UserCreated, Actor, "User", user.Id.ToString(), user.FullName,
+            $"Membuat akun {user.Email} dengan peran {roleList}", clock.GetUtcNow().UtcDateTime,
+            new AuditChanges().Add("Peran", null, roleList));
         await db.SaveChangesAsync(ct);
         return (await GetAsync(user.Id, ct), null);
     }
 
     public async Task<(UserResponse? User, string? Error)> SetRolesAsync(Guid id, string[] roleNames, CancellationToken ct = default)
     {
-        var user = await db.Users.Include(u => u.UserRoles).SingleOrDefaultAsync(u => u.Id == id, ct);
+        var user = await db.Users.Include(u => u.UserRoles).ThenInclude(ur => ur.Role).SingleOrDefaultAsync(u => u.Id == id, ct);
         if (user is null)
             return (null, null);
 
@@ -68,8 +82,14 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
         if (roleError is not null)
             return (null, roleError);
 
+        var before = RoleList(user.UserRoles.Select(ur => ur.Role.Name));
+        var after = RoleList(roles!.Select(r => r.Name));
         db.UserRoles.RemoveRange(user.UserRoles);
         user.UserRoles = roles!.Select(r => new UserRole { UserId = user.Id, RoleId = r.Id }).ToList();
+        if (before != after)
+            db.AddAudit("identity", AuditActions.UserRolesChanged, Actor, "User", user.Id.ToString(), user.FullName,
+                $"Mengubah peran akun {user.Email} menjadi {after}", clock.GetUtcNow().UtcDateTime,
+                new AuditChanges().Add("Peran", before, after));
         await db.SaveChangesAsync(ct);
 
         // Role baru berlaku saat login berikutnya, jadi sesi lama dicabut.
@@ -83,6 +103,11 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
         if (user is null)
             return null;
 
+        if (user.IsActive != isActive)
+            db.AddAudit("identity", isActive ? AuditActions.UserActivated : AuditActions.UserDeactivated, Actor, "User",
+                user.Id.ToString(), user.FullName,
+                $"{(isActive ? "Mengaktifkan" : "Menonaktifkan")} akun {user.Email}", clock.GetUtcNow().UtcDateTime,
+                new AuditChanges().Add("Status akun", user.IsActive ? "Aktif" : "Nonaktif", isActive ? "Aktif" : "Nonaktif"));
         user.IsActive = isActive;
         await db.SaveChangesAsync(ct);
         if (!isActive)

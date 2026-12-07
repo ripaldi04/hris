@@ -85,3 +85,43 @@
         </div>
     </div>
 }
+
+<div class="card mt-4">
+    <div class="card-body">
+        <h2 class="h5">Riwayat login</h2>
+        <p class="text-body-secondary small">
+            10 percobaan login terakhir ke akun ini. Kalau ada yang tidak Anda kenali, segera ganti password
+            lewat "Lupa password" di halaman login dan aktifkan verifikasi dua langkah.
+        </p>
+        @if (Model.Logins.Count == 0)
+        {
+            <p class="text-body-secondary mb-0">Belum ada catatan login.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Waktu</th>
+                            <th scope="col">Hasil</th>
+                            <th scope="col">Alamat IP</th>
+                            <th scope="col">Perangkat</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Model.Logins)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@Display.Stamp(l.OccurredAt)</td>
+                                <td><span class="badge @(l.Succeeded ? "text-bg-success" : "text-bg-danger")">@l.ResultLabel</span></td>
+                                <td class="font-monospace small">@(l.IpAddress ?? "-")</td>
+                                <td class="small" title="@l.UserAgent">@l.Device</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

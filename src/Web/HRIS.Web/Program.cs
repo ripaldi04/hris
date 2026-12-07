@@ -41,7 +41,9 @@ static void UseBase(IServiceProvider sp, HttpClient c, Func<ApiOptions, string> 
     c.Timeout = TimeSpan.FromSeconds(15);
 }
 
-builder.Services.AddHttpClient<IdentityClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi));
+builder.Services.AddTransient<ClientInfoHandler>();
+builder.Services.AddHttpClient<IdentityClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi))
+    .AddHttpMessageHandler<ClientInfoHandler>();
 builder.Services.AddHttpClient<AccountApiClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient<UsersApiClient>((sp, c) => UseBase(sp, c, o => o.IdentityApi))
@@ -51,6 +53,8 @@ builder.Services.AddHttpClient<EmployeeApiClient>((sp, c) => UseBase(sp, c, o =>
 builder.Services.AddHttpClient<AttendanceApiClient>((sp, c) => UseBase(sp, c, o => o.AttendanceApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
 builder.Services.AddHttpClient<PayrollApiClient>((sp, c) => UseBase(sp, c, o => o.PayrollApi))
+    .AddHttpMessageHandler<BearerTokenHandler>();
+builder.Services.AddHttpClient<AuditApiClient>((sp, c) => UseBase(sp, c, o => o.AuditApi))
     .AddHttpMessageHandler<BearerTokenHandler>();
 
 builder.Services.AddScoped<DashboardService>();

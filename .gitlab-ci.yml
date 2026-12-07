@@ -101,6 +101,8 @@ docker:
         DOCKERFILE: src/Payroll/HRIS.Payroll.Api/Dockerfile
       - SERVICE: notification-api
         DOCKERFILE: src/Notification/HRIS.Notification.Api/Dockerfile
+      - SERVICE: audit-api
+        DOCKERFILE: src/Audit/HRIS.Audit.Api/Dockerfile
       - SERVICE: web
         DOCKERFILE: src/Web/HRIS.Web/Dockerfile
   script:

@@ -1,3 +1,4 @@
+using HRIS.BuildingBlocks.Audit;
 using System.Linq.Expressions;
 using HRIS.Attendance.Api.Contracts;
 using HRIS.Attendance.Api.Data;
@@ -64,6 +65,8 @@ public class LeaveService(AppDbContext db, WorkCalendar calendar, IEmployeeDirec
         return Result<LeaveResponse>.Ok(ToResponseFn(leave));
     }
 
+    private static readonly System.Globalization.CultureInfo IdCulture = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
     public async Task<Result<LeaveResponse>> CancelAsync(Guid userId, Guid id, CancellationToken ct = default)
     {
         var leave = await db.Leaves.SingleOrDefaultAsync(l => l.Id == id && l.UserId == userId, ct);
@@ -106,6 +109,22 @@ public class LeaveService(AppDbContext db, WorkCalendar calendar, IEmployeeDirec
                 leave.Type.ToString(), leave.StartDate, leave.EndDate, leave.WorkingDays,
                 approve, reviewerName, leave.ReviewNote), calendar.UtcNow);
         }
+
+        var typeLabel = leave.Type switch
+        {
+            LeaveType.Annual => "cuti tahunan",
+            LeaveType.Sick => "cuti sakit",
+            LeaveType.Unpaid => "cuti di luar tanggungan",
+            _ => "cuti",
+        };
+        var range = leave.StartDate == leave.EndDate
+            ? leave.StartDate.ToString("d MMM yyyy", IdCulture)
+            : $"{leave.StartDate.ToString("d MMM yyyy", IdCulture)} – {leave.EndDate.ToString("d MMM yyyy", IdCulture)}";
+        db.AddAudit("attendance", AuditActions.LeaveReviewed, new AuditActor(reviewerId, reviewerName), "Leave", leave.Id.ToString(),
+            leave.Employee.EmployeeName,
+            $"{(approve ? "Menyetujui" : "Menolak")} {typeLabel} {leave.Employee.EmployeeName} ({range}, {leave.WorkingDays} hari kerja)",
+            calendar.UtcNow, new AuditChanges().Add("Status", "Menunggu", approve ? "Disetujui" : "Ditolak").Add("Catatan", null, leave.ReviewNote),
+            leave.Employee.EmployeeId);
         await db.SaveChangesAsync(ct);
         return Result<LeaveResponse>.Ok(ToResponseFn(leave));
     }

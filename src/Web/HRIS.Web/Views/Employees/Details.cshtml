@@ -151,4 +151,42 @@
             </div>
         </div>
     </div>
+
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h6 mb-0">@Icons.Get("history", 18) Riwayat perubahan</h2>
+                    @if (User.IsInRole(AppRoles.Admin))
+                    {
+                        <a class="small" asp-controller="Activity" asp-action="Index" asp-route-search="@Model.Employee.FullName">Lihat semua di log aktivitas</a>
+                    }
+                </div>
+                @if (Model.History is null)
+                {
+                    <p class="text-body-secondary small mb-0">Riwayat perubahan sedang tidak bisa dimuat.</p>
+                }
+                else if (Model.History.Count == 0)
+                {
+                    <p class="text-body-secondary small mb-0">Belum ada perubahan yang tercatat.</p>
+                }
+                else
+                {
+                    <ol class="audit-timeline">
+                        @foreach (var a in Model.History)
+                        {
+                            <li>
+                                <div class="d-flex flex-wrap justify-content-between gap-2">
+                                    <span>@a.Summary</span>
+                                    <span class="small text-body-secondary text-nowrap">@Display.Stamp(a.OccurredAt)</span>
+                                </div>
+                                <div class="small text-body-secondary">oleh @a.ActorName · @a.ActionLabel</div>
+                                <partial name="_AuditChanges" model="a.Changes" />
+                            </li>
+                        }
+                    </ol>
+                }
+            </div>
+        </div>
+    </div>
 </div>

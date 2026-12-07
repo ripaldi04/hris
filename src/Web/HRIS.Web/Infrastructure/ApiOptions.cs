@@ -9,6 +9,7 @@ public class ApiOptions
     public string EmployeeApi { get; set; } = "http://localhost:5103";
     public string AttendanceApi { get; set; } = "http://localhost:5105";
     public string PayrollApi { get; set; } = "http://localhost:5107";
+    public string AuditApi { get; set; } = "http://localhost:5111";
 }
 
 /// <summary>Tampilan tanggal dan jam dalam Bahasa Indonesia dan zona waktu kantor (WIB).</summary>

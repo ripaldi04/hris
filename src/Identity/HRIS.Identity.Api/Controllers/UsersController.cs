@@ -12,10 +12,21 @@ namespace HRIS.Identity.Api.Controllers;
 [ApiController]
 [Route("users")]
 [Authorize(Roles = $"{Roles.Admin},{Roles.HR}")]
-public class UsersController(UserService users, MfaService mfa, AccountService accounts) : ControllerBase
+public class UsersController(UserService users, MfaService mfa, AccountService accounts, LoginHistory history) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<UserResponse>> List(CancellationToken ct) => await users.ListAsync(ct);
+
+    /// <summary>Riwayat login semua akun, termasuk percobaan dengan email yang tidak terdaftar. Khusus Admin.</summary>
+    /// <remarks>
+    /// <c>search</c> mencari di email, nama, dan alamat IP. <c>succeeded=false</c> hanya menampilkan yang gagal.
+    /// <c>from</c>/<c>to</c> dalam UTC, <c>to</c> eksklusif. Maksimal 100 per halaman.
+    /// </remarks>
+    [Authorize(Roles = Roles.Admin)]
+    [HttpGet("logins")]
+    [ProducesResponseType<PagedResult<LoginAttemptResponse>>(StatusCodes.Status200OK)]
+    public async Task<PagedResult<LoginAttemptResponse>> Logins([FromQuery] LoginHistoryQuery query, CancellationToken ct) =>
+        await history.SearchAsync(query, ct);
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)

@@ -27,8 +27,7 @@ public class EventAndSummaryTests
 
         await ctx.Leaves.ReviewAsync(TestContext.Hr, "HR Tes", leave.Id, approve: false, note: "Tenggat proyek");
 
-        var message = await ctx.Db.Outbox.SingleAsync();
-        Assert.Equal(EventNames.LeaveReviewed, message.Type);
+        var message = await ctx.Db.Outbox.SingleAsync(m => m.Type == EventNames.LeaveReviewed);
         var e = JsonSerializer.Deserialize<LeaveReviewed>(message.Payload, OutboxExtensions.Json)!;
         Assert.Equal("budi@hris.local", e.Email);
         Assert.False(e.Approved);
@@ -44,7 +43,10 @@ public class EventAndSummaryTests
 
         await ctx.Leaves.ReviewAsync(TestContext.Hr, "HR Tes", leave.Id, approve: true, note: null);
 
-        Assert.Empty(ctx.Db.Outbox);
+        // Email tidak dikirim, tetapi persetujuannya tetap tercatat di audit.
+        Assert.Empty(ctx.Db.Outbox.Where(m => m.Type == EventNames.LeaveReviewed));
+        var audit = await ctx.Db.Outbox.SingleAsync(m => m.Type == EventNames.AuditRecorded);
+        Assert.Contains("Menyetujui cuti tahunan Budi", audit.Payload);
     }
 
     [Fact]

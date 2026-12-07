@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
+using HRIS.BuildingBlocks.Audit;
 using HRIS.BuildingBlocks.Messaging;
 using HRIS.Identity.Api.Contracts;
 using HRIS.Identity.Api.Data;
@@ -51,7 +52,8 @@ public class AccountService(
     UserService users,
     IOptions<AccountTokenOptions> options,
     TimeProvider clock,
-    ILogger<AccountService> logger)
+    ILogger<AccountService> logger,
+    IAuditContext? auditContext = null)
 {
     private AccountTokenOptions Opt => options.Value;
 
@@ -85,6 +87,12 @@ public class AccountService(
 
         var (token, expires) = await IssueTokenAsync(user, AccountTokenPurpose.Invitation, TimeSpan.FromHours(Opt.InvitationHours), now, ct);
         db.AddEvent(EventNames.UserInvited, new UserInvited(user.Id, user.Email, user.FullName, token, expires, invitedByName), now);
+        var actor = auditContext?.Actor is { Id: not null } a ? a : new AuditActor(null, invitedByName);
+        db.AddAudit("identity", AuditActions.UserInvited, actor, "User", user.Id.ToString(), user.FullName,
+            outcome == InviteOutcome.Invited
+                ? $"Mengundang {user.FullName} ({user.Email}) untuk membuat akun"
+                : $"Mengirim ulang undangan akun ke {user.FullName} ({user.Email})",
+            now);
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Undangan akun {Outcome} untuk user {UserId}", outcome, user.Id);
@@ -134,8 +142,16 @@ public class AccountService(
 
         var now = clock.GetUtcNow().UtcDateTime;
         var user = stored.User;
+        var firstTime = user.ActivatedAt is null;
         user.PasswordHash = hasher.HashPassword(user, newPassword);
         user.ActivatedAt ??= now;
+
+        // Pelakunya pemilik akun sendiri (lewat tautan di email), bukan HR.
+        db.AddAudit("identity", AuditActions.PasswordSet, new AuditActor(user.Id, user.FullName), "User", user.Id.ToString(), user.FullName,
+            stored.Purpose == AccountTokenPurpose.Invitation || firstTime
+                ? $"Mengaktifkan akun {user.Email} lewat tautan undangan"
+                : $"Mengganti password akun {user.Email} lewat tautan lupa password; semua sesi login dicabut",
+            now);
 
         var open = await db.AccountTokens.Where(t => t.UserId == user.Id && t.UsedAt == null).ToListAsync(ct);
         foreach (var t in open)

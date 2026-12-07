@@ -6,14 +6,14 @@ using QRCoder;
 
 namespace HRIS.Web.Controllers;
 
-/// <summary>Keamanan akun: verifikasi dua langkah (MFA) dengan aplikasi authenticator.</summary>
+/// <summary>Keamanan akun: verifikasi dua langkah (MFA) dengan aplikasi authenticator, dan riwayat login sendiri.</summary>
 [Authorize]
 public class SecurityController(AccountApiClient account) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         var status = await account.MfaStatusAsync(ct);
-        return View(new SecurityViewModel { Enabled = status.Enabled, RecoveryCodesLeft = status.RecoveryCodesLeft });
+        return View(await ModelAsync(status, ct));
     }
 
     /// <summary>Membuat rahasia baru lalu menampilkan QR code untuk dipindai.</summary>
@@ -88,8 +88,15 @@ public class SecurityController(AccountApiClient account) : Controller
             ModelState.AddModelError(string.Empty, error);
         }
         var status = await account.MfaStatusAsync(ct);
-        return View(nameof(Index), new SecurityViewModel { Enabled = status.Enabled, RecoveryCodesLeft = status.RecoveryCodesLeft });
+        return View(nameof(Index), await ModelAsync(status, ct));
     }
+
+    private async Task<SecurityViewModel> ModelAsync(MfaStatusDto status, CancellationToken ct) => new()
+    {
+        Enabled = status.Enabled,
+        RecoveryCodesLeft = status.RecoveryCodesLeft,
+        Logins = await account.LoginsAsync(10, ct),
+    };
 
     private static MfaSetupViewModel WithQr(MfaSetupViewModel model)
     {

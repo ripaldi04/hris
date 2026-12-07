@@ -16,15 +16,20 @@ public class AuthService(
     AppDbContext db,
     TokenService tokens,
     IPasswordHasher<User> hasher,
-    TimeProvider clock)
+    TimeProvider clock,
+    LoginHistory? history = null)
 {
     // Dipakai saat email tidak ditemukan, supaya waktu respons sama dengan password salah.
     private static readonly string DummyHash =
         new PasswordHasher<User>().HashPassword(new User(), "dummy-password-untuk-timing");
 
+    /// <summary>Pencatat riwayat login (dipakai juga oleh <see cref="MfaService"/>).</summary>
+    public LoginHistory History { get; } = history ?? new LoginHistory(db, clock);
+
     /// <returns>
     /// Null bila email/password salah atau user nonaktif. Bila MFA aktif, berisi token MFA
     /// (bukan access token); kode MFA diperiksa di <see cref="MfaService.VerifyLoginAsync"/>.
+    /// Setiap hasil akhir dicatat di riwayat login; bila MFA aktif, catatannya dibuat setelah kode diperiksa.
     /// </returns>
     public async Task<LoginResult?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
@@ -37,12 +42,21 @@ public class AuthService(
         if (user is null || string.IsNullOrEmpty(user.PasswordHash))
         {
             hasher.VerifyHashedPassword(new User(), DummyHash, password);
+            await FailAsync(user, normalized, user is null ? LoginFailureReasons.UnknownAccount : LoginFailureReasons.NotActivated, ct);
             return null;
         }
 
         var result = hasher.VerifyHashedPassword(user, user.PasswordHash, password);
-        if (result == PasswordVerificationResult.Failed || !user.IsActive)
+        if (result == PasswordVerificationResult.Failed)
+        {
+            await FailAsync(user, normalized, LoginFailureReasons.WrongPassword, ct);
             return null;
+        }
+        if (!user.IsActive)
+        {
+            await FailAsync(user, normalized, LoginFailureReasons.Inactive, ct);
+            return null;
+        }
 
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
             user.PasswordHash = hasher.HashPassword(user, password);
@@ -54,7 +68,14 @@ public class AuthService(
             return new LoginResult(null, mfaToken, expires);
         }
 
+        History.Record(user, user.Email, succeeded: true);
         return new LoginResult(await IssueTokensAsync(user, ct));
+    }
+
+    private async Task FailAsync(User? user, string email, string reason, CancellationToken ct)
+    {
+        History.Record(user, email, succeeded: false, reason);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

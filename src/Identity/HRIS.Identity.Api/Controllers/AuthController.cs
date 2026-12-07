@@ -10,7 +10,7 @@ namespace HRIS.Identity.Api.Controllers;
 /// <summary>Login, refresh token, logout, MFA, aktivasi akun, dan lupa password.</summary>
 [ApiController]
 [Route("auth")]
-public class AuthController(AuthService auth, UserService users, MfaService mfa, AccountService accounts) : ControllerBase
+public class AuthController(AuthService auth, UserService users, MfaService mfa, AccountService accounts, LoginHistory history) : ControllerBase
 {
     /// <summary>Login dengan email dan password.</summary>
     /// <remarks>
@@ -102,6 +102,13 @@ public class AuthController(AuthService auth, UserService users, MfaService mfa,
         var user = await users.GetAsync(id, ct);
         return user is null ? Unauthorized() : Ok(user);
     }
+
+    /// <summary>Riwayat login akun sendiri (terbaru dulu), untuk memeriksa apakah ada login yang tidak dikenal.</summary>
+    [Authorize]
+    [HttpGet("logins")]
+    [ProducesResponseType<List<LoginAttemptResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MyLogins([FromQuery] int take, CancellationToken ct) =>
+        CurrentUserId is { } id ? Ok(await history.MineAsync(id, take <= 0 ? 20 : take, ct)) : Unauthorized();
 
     /// <summary>Status MFA akun sendiri.</summary>
     [Authorize]

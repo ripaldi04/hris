@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace HRIS.Web.Controllers;
 
 [Authorize(Roles = AppRoles.AdminOrHR)]
-public class EmployeesController(EmployeeApiClient api, UsersApiClient users, PayrollApiClient payroll) : Controller
+public class EmployeesController(EmployeeApiClient api, UsersApiClient users, PayrollApiClient payroll, AuditApiClient audit) : Controller
 {
     public async Task<IActionResult> Index(string? search, int? departmentId, string? status, int page = 1, CancellationToken ct = default)
     {
@@ -34,8 +34,13 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
             Salary = salary,
             SalaryForm = SalaryFormViewModel.From(salary),
             Account = await AccountOfAsync(r.Value!, ct),
+            History = await HistoryAsync(id, ct),
         });
     }
+
+    /// <summary>10 perubahan terakhir yang terkait karyawan ini. Null bila log aktivitas sedang tidak bisa dimuat.</summary>
+    private async Task<List<AuditLogDto>?> HistoryAsync(Guid id, CancellationToken ct) =>
+        await audit.EmployeeAsync(id, 10, ct) is { Ok: true, Value: { } page } ? page.Items : null;
 
     /// <summary>Simpan komponen gaji tetap karyawan (Payroll API).</summary>
     [HttpPost]
@@ -61,6 +66,7 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
             Salary = (await payroll.SalaryAsync(id, ct)).Value,
             SalaryForm = form,
             Account = await AccountOfAsync(r.Value!, ct),
+            History = await HistoryAsync(id, ct),
         });
     }
 

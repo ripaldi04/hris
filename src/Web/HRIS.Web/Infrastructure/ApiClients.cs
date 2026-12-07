@@ -102,6 +102,10 @@ public class AccountApiClient(HttpClient http) : ApiClientBase(http)
 
     public Task<ApiResult<bool>> MfaDisableAsync(string password, string code, CancellationToken ct = default) =>
         SendAsync<bool>(HttpMethod.Post, "auth/mfa/disable", new { password, code }, ct);
+
+    /// <summary>Login terakhir akun sendiri, terbaru dulu.</summary>
+    public async Task<List<LoginAttemptDto>> LoginsAsync(int take = 10, CancellationToken ct = default) =>
+        (await SendAsync<List<LoginAttemptDto>>(HttpMethod.Get, $"auth/logins?take={take}", ct: ct)).Value ?? [];
 }
 
 /// <summary>Data user di Identity API. Butuh token Admin atau HR.</summary>
@@ -119,6 +123,51 @@ public class UsersApiClient(HttpClient http) : ApiClientBase(http)
 
     public Task<ApiResult<UserDto>> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default) =>
         SendAsync<UserDto>(HttpMethod.Put, $"users/{id}/active", new { isActive }, ct);
+
+    /// <summary>Riwayat login semua akun (khusus Admin). Waktu dalam UTC, <paramref name="toUtc"/> eksklusif.</summary>
+    public Task<ApiResult<PagedResult<LoginAttemptDto>>> LoginsAsync(
+        string? search, bool? succeeded, DateTime? fromUtc, DateTime? toUtc, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        var q = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (!string.IsNullOrWhiteSpace(search)) q.Add("search=" + Uri.EscapeDataString(search.Trim()));
+        if (succeeded is not null) q.Add($"succeeded={(succeeded.Value ? "true" : "false")}");
+        if (fromUtc is not null) q.Add("from=" + Uri.EscapeDataString(fromUtc.Value.ToString("O")));
+        if (toUtc is not null) q.Add("to=" + Uri.EscapeDataString(toUtc.Value.ToString("O")));
+        return SendAsync<PagedResult<LoginAttemptDto>>(HttpMethod.Get, "users/logins?" + string.Join("&", q), ct: ct);
+    }
+}
+
+/// <summary>Audit API: log aktivitas. Bila service-nya sedang mati, hasilnya null supaya halaman lain tetap bisa dibuka.</summary>
+public class AuditApiClient(HttpClient http, ILogger<AuditApiClient> logger) : ApiClientBase(http)
+{
+    /// <summary>Semua aktivitas (khusus Admin). <paramref name="action"/> boleh berupa awalan seperti "user.".</summary>
+    public Task<ApiResult<PagedResult<AuditLogDto>>?> ListAsync(
+        string? search, string? action, DateTime? fromUtc, DateTime? toUtc, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        var q = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (!string.IsNullOrWhiteSpace(search)) q.Add("search=" + Uri.EscapeDataString(search.Trim()));
+        if (!string.IsNullOrWhiteSpace(action)) q.Add("action=" + Uri.EscapeDataString(action));
+        if (fromUtc is not null) q.Add("from=" + Uri.EscapeDataString(fromUtc.Value.ToString("O")));
+        if (toUtc is not null) q.Add("to=" + Uri.EscapeDataString(toUtc.Value.ToString("O")));
+        return TryAsync(() => SendAsync<PagedResult<AuditLogDto>>(HttpMethod.Get, "audit?" + string.Join("&", q), ct: ct));
+    }
+
+    /// <summary>Riwayat perubahan yang terkait satu karyawan (Admin dan HR).</summary>
+    public Task<ApiResult<PagedResult<AuditLogDto>>?> EmployeeAsync(Guid employeeId, int pageSize = 10, CancellationToken ct = default) =>
+        TryAsync(() => SendAsync<PagedResult<AuditLogDto>>(HttpMethod.Get, $"audit/employee/{employeeId}?pageSize={pageSize}", ct: ct));
+
+    private async Task<ApiResult<T>?> TryAsync<T>(Func<Task<ApiResult<T>>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning("Audit API tidak bisa dihubungi: {Error}", ex.Message);
+            return null;
+        }
+    }
 }
 
 /// <summary>Attendance API: absensi dan cuti.</summary>

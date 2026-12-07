@@ -345,3 +345,18 @@ body.auth .auth-lead { color: rgba(255, 255, 255, .85); }
 
 /* Detail karyawan: kartu data karyawan mengisi tinggi kolom agar sejajar dengan kartu status. */
 .employee-main > .card { flex: 1 1 auto; }
+
+/* Log aktivitas: daftar field yang berubah ("sebelum → sesudah"). */
+.audit-changes { list-style: none; margin: 4px 0 0; padding: 0; font-size: .82rem; }
+.audit-changes li { margin-top: 2px; }
+.audit-before { color: var(--ink-3); }
+.audit-after { font-weight: 500; }
+
+/* Riwayat perubahan di detail karyawan: garis waktu sederhana. */
+.audit-timeline { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--bs-border-color); }
+.audit-timeline > li { position: relative; padding: 0 0 14px 8px; }
+.audit-timeline > li:last-child { padding-bottom: 0; }
+.audit-timeline > li::before {
+  content: ""; position: absolute; left: -24px; top: 6px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--bs-primary); box-shadow: 0 0 0 3px var(--bs-body-bg);
+}

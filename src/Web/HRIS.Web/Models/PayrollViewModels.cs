@@ -36,6 +36,9 @@ public class EmployeeDetailsViewModel
 
     /// <summary>Akun login karyawan, bila sudah terhubung.</summary>
     public UserDto? Account { get; set; }
+
+    /// <summary>Perubahan terakhir yang terkait karyawan ini. Null bila log aktivitas sedang tidak bisa dimuat.</summary>
+    public List<AuditLogDto>? History { get; set; }
 }
 
 public class PayrollIndexViewModel

@@ -70,3 +70,35 @@ public record MfaSetupResponse(string Secret, string OtpAuthUri);
 
 /// <param name="RecoveryCodes">Kode cadangan sekali pakai. Hanya ditampilkan sekali.</param>
 public record MfaEnableResponse(string[] RecoveryCodes);
+
+/// <summary>Satu percobaan login.</summary>
+/// <param name="FullName">Nama pemilik akun; null bila email yang dicoba tidak terdaftar.</param>
+/// <param name="FailureReason">
+/// Null bila berhasil. Selain itu: unknown-account, wrong-password, not-activated, inactive, mfa-failed, mfa-locked.
+/// </param>
+public record LoginAttemptResponse(
+    Guid Id,
+    Guid? UserId,
+    string Email,
+    string? FullName,
+    bool Succeeded,
+    string? FailureReason,
+    bool UsedMfa,
+    string? IpAddress,
+    string? UserAgent,
+    DateTime OccurredAt);
+
+/// <summary>Filter riwayat login untuk Admin. Waktu dalam UTC; <c>To</c> eksklusif.</summary>
+public record LoginHistoryQuery(
+    string? Search = null,
+    Guid? UserId = null,
+    bool? Succeeded = null,
+    DateTime? From = null,
+    DateTime? To = null,
+    int Page = 1,
+    int PageSize = 25);
+
+public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
+{
+    public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
+}

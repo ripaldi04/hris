@@ -1,16 +1,20 @@
+using HRIS.BuildingBlocks.Messaging;
 using HRIS.Employee.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace HRIS.Employee.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IHasOutbox
 {
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<Domain.Employee> Employees => Set<Domain.Employee>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.AddOutbox();
+
         b.Entity<Department>(e =>
         {
             e.Property(x => x.Code).HasMaxLength(20).IsRequired();

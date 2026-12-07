@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using HRIS.BuildingBlocks.Audit;
 using HRIS.Employee.Api.Contracts;
 using HRIS.Employee.Api.Data;
 using HRIS.Employee.Api.Domain;
@@ -7,8 +8,20 @@ using EmployeeEntity = HRIS.Employee.Api.Domain.Employee;
 
 namespace HRIS.Employee.Api.Services;
 
-public class EmployeeService(AppDbContext db, TimeProvider clock)
+public class EmployeeService(AppDbContext db, TimeProvider clock, IAuditContext? auditContext = null)
 {
+    private const string Service = "employee";
+    private AuditActor Actor => auditContext?.Actor ?? AuditActor.System;
+
+    public static string StatusLabel(EmploymentStatus s) => s switch
+    {
+        EmploymentStatus.Active => "Aktif",
+        EmploymentStatus.OnLeave => "Cuti panjang",
+        EmploymentStatus.Resigned => "Mengundurkan diri",
+        EmploymentStatus.Terminated => "Diberhentikan",
+        _ => s.ToString(),
+    };
+
     public const int MaxPageSize = 100;
 
     private static readonly Expression<Func<EmployeeEntity, EmployeeResponse>> ToResponse = e =>
@@ -54,6 +67,9 @@ public class EmployeeService(AppDbContext db, TimeProvider clock)
 
         entity.EmployeeNumber = await NextEmployeeNumberAsync(ct);
         db.Employees.Add(entity);
+        var (dept, pos) = await NamesAsync(entity.PositionId, ct);
+        db.AddAudit(Service, AuditActions.EmployeeCreated, Actor, "Employee", entity.Id.ToString(), entity.FullName,
+            $"Menambah karyawan {entity.FullName} ({entity.EmployeeNumber}) sebagai {pos}, {dept}", Now, employeeId: entity.Id);
         await db.SaveChangesAsync(ct);
         return Result<EmployeeResponse>.Ok((await GetAsync(entity.Id, ct))!);
     }
@@ -62,9 +78,23 @@ public class EmployeeService(AppDbContext db, TimeProvider clock)
     {
         var entity = await db.Employees.FindAsync([id], ct);
         if (entity is null) return Result<EmployeeResponse>.NotFound();
+        var before = (await GetAsync(id, ct))!;
 
         var error = await ApplyAsync(entity, req, ct);
         if (error is not null) return error;
+
+        var (dept, pos) = await NamesAsync(entity.PositionId, ct);
+        var changes = new AuditChanges()
+            .Add("Nama", before.FullName, entity.FullName)
+            .Add("Email", before.Email, entity.Email)
+            .Add("Telepon", before.Phone, entity.Phone)
+            .Date("Tanggal masuk", before.HireDate, entity.HireDate)
+            .Add("Departemen", before.DepartmentName, dept)
+            .Add("Jabatan", before.PositionName, pos)
+            .Add("Akun login", before.UserId is null ? null : "Terhubung", entity.UserId is null ? null : "Terhubung");
+        if (changes.Any)
+            db.AddAudit(Service, AuditActions.EmployeeUpdated, Actor, "Employee", entity.Id.ToString(), entity.FullName,
+                $"Mengubah data karyawan {entity.FullName}", Now, changes, entity.Id);
 
         await db.SaveChangesAsync(ct);
         return Result<EmployeeResponse>.Ok((await GetAsync(id, ct))!);
@@ -76,8 +106,13 @@ public class EmployeeService(AppDbContext db, TimeProvider clock)
         if (entity is null) return Result<EmployeeResponse>.NotFound();
         if (!Enum.IsDefined(status)) return Result<EmployeeResponse>.Invalid("Status tidak dikenal.");
 
+        var previous = entity.Status;
         entity.Status = status;
         entity.UpdatedAt = Now;
+        if (previous != status)
+            db.AddAudit(Service, AuditActions.EmployeeStatusChanged, Actor, "Employee", entity.Id.ToString(), entity.FullName,
+                $"Mengubah status {entity.FullName} menjadi {StatusLabel(status)}", Now,
+                new AuditChanges().Add("Status", StatusLabel(previous), StatusLabel(status)), entity.Id);
         await db.SaveChangesAsync(ct);
         return Result<EmployeeResponse>.Ok((await GetAsync(id, ct))!);
     }
@@ -112,6 +147,13 @@ public class EmployeeService(AppDbContext db, TimeProvider clock)
         entity.UserId = req.UserId;
         entity.UpdatedAt = Now;
         return null;
+    }
+
+    private async Task<(string Department, string Position)> NamesAsync(int positionId, CancellationToken ct)
+    {
+        var p = await db.Positions.Where(x => x.Id == positionId)
+            .Select(x => new { Dept = x.Department.Name, x.Name }).SingleAsync(ct);
+        return (p.Dept, p.Name);
     }
 
     private async Task<string> NextEmployeeNumberAsync(CancellationToken ct)

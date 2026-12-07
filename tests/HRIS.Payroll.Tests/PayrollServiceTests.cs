@@ -128,15 +128,18 @@ public sealed class PayrollServiceTests : IDisposable
         await SetSalary(_budi, 5_000_000);
         await SetSalary(_sari, 6_000_000);
         var run = (await _payroll.CreateRunAsync(2026, 6, "HR")).Value!;
-        Assert.Empty(_db.Outbox);
+        Assert.Empty(_db.Outbox.Where(m => m.Type == EventNames.PayslipIssued));
 
         var final = await _payroll.FinalizeAsync(run.Run.Id, "Admin");
 
         Assert.Equal(ResultKind.Ok, final.Kind);
         Assert.Equal("Finalized", final.Value!.Run.Status);
-        var events = await _db.Outbox.ToListAsync();
+        var events = await _db.Outbox.Where(m => m.Type == EventNames.PayslipIssued).ToListAsync();
         Assert.Equal(2, events.Count);
-        Assert.All(events, e => Assert.Equal(EventNames.PayslipIssued, e.Type));
+        // Gaji diatur dua kali, periode dihitung, lalu difinalisasi: semuanya tercatat di audit.
+        var audits = await _db.Outbox.Where(m => m.Type == EventNames.AuditRecorded).Select(m => m.Payload).ToListAsync();
+        Assert.Equal(4, audits.Count);
+        Assert.Contains(audits, p => p.Contains("\"payroll.run-finalized\""));
         Assert.Contains("budi@hris.local", events.Select(e => e.Payload).Single(p => p.Contains("Budi")));
 
         Assert.Equal(ResultKind.Conflict, (await _payroll.FinalizeAsync(run.Run.Id, "Admin")).Kind);

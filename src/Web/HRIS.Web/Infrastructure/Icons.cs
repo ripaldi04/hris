@@ -26,6 +26,7 @@ public static class Icons
         ["plus"] = """<path d="M12 5v14M5 12h14"/>""",
         ["chart"] = """<path d="M3 3v18h18"/><path d="M7 16v-5M12 16V8M17 16v-8"/>""",
         ["send"] = """<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>""",
+        ["history"] = """<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>""",
         ["more"] = """<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>""",
     };
 

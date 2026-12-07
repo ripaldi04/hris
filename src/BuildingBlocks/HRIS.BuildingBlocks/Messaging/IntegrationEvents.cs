@@ -10,6 +10,9 @@ public static class EventNames
     public const string LeaveReviewed = "attendance.leave.reviewed";
     public const string UserInvited = "identity.user.invited";
     public const string PasswordResetRequested = "identity.password.reset-requested";
+
+    /// <summary>Catatan audit dari semua service (lihat HRIS.BuildingBlocks.Audit).</summary>
+    public const string AuditRecorded = "audit.recorded";
 }
 
 /// <summary>Slip gaji sudah final dan bisa dilihat karyawan.</summary>

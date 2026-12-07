@@ -59,6 +59,10 @@ public class SecurityViewModel
 {
     public bool Enabled { get; init; }
     public int RecoveryCodesLeft { get; init; }
+
+    /// <summary>10 login terakhir akun ini (berhasil dan gagal).</summary>
+    public List<HRIS.Web.Infrastructure.LoginAttemptDto> Logins { get; init; } = [];
+
     public MfaCodeViewModel Regenerate { get; init; } = new();
     public MfaDisableViewModel Disable { get; init; } = new();
 }

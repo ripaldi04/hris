@@ -12,7 +12,7 @@ Repo: https://gitlab.com/ceritech-group/hris
 - Fase 5 selesai: verifikasi dua langkah (MFA TOTP), integration test lewat HTTP, dokumentasi OpenAPI + Scalar, optimasi query dan index, GitLab CI.
 
 ## Struktur
-- `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification), serta `BuildingBlocks` (kontrak event, outbox, RabbitMQ)
+- `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification, Audit), serta `BuildingBlocks` (kontrak event, outbox, RabbitMQ)
 - `tests/`   : unit dan integration test
 - `gateway/` : konfigurasi Nginx
 - `docs/`    : dokumentasi
@@ -61,6 +61,7 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | Attendance API | http://localhost:8080/api/attendance/ | token JWT dari Identity API |
 | Payroll API  | http://localhost:8080/api/payroll/ | token JWT dari Identity API |
 | Notification API | http://localhost:8080/api/notification/ | token JWT Admin/HR |
+| Audit API    | http://localhost:8080/api/audit/ | token JWT Admin (semua log) / HR (per karyawan) |
 | Mailpit (email masuk) | http://localhost:8025 | - |
 
 3. Mematikan container:
@@ -204,6 +205,19 @@ Alur dan jaminannya:
 - **Gagal kirim.** Pesan dikembalikan ke antrean dan dicoba lagi, maksimal 5 kali, lalu dipindah ke antrean `notification.email.dead`.
 - `GET /api/notification/notifications` (Admin/HR) menampilkan riwayat email.
 
+## Log aktivitas dan riwayat login
+
+**Log aktivitas (audit trail).** Aksi penting dicatat sebagai event `audit.recorded` lewat outbox yang sama, jadi catatan ikut tersimpan (atau ikut batal) bersama perubahan datanya. Audit service (`src/Audit/HRIS.Audit.Api`) membaca antrean `audit.log` dan menyimpannya di tabel `AuditLogs` (database `HRIS_Audit`).
+
+- Yang dicatat: data dan status karyawan, departemen dan jabatan, gaji, hitung dan finalisasi penggajian, persetujuan cuti, serta akun (undangan, aktivasi, peran, aktif/nonaktif, reset dan aktif/nonaktif MFA).
+- Setiap catatan berisi pelaku, waktu, ringkasan, dan daftar field yang berubah beserta nilai sebelum dan sesudahnya. Rahasia (password, token) tidak pernah ikut dicatat.
+- Catatan hanya bisa ditambah. DbContext menolak perubahan dan penghapusan, dan API-nya hanya untuk membaca.
+- `GET /api/audit/audit` (Admin) dengan filter `search`, `action` (atau awalan seperti `user.`), `service`, `actorId`, `from`, `to`. `GET /api/audit/audit/employee/{id}` (Admin/HR) untuk riwayat satu karyawan.
+
+**Riwayat login.** Identity mencatat setiap login berhasil dan gagal di tabel `LoginAttempts`, berisi email, alasan gagal (password salah, akun nonaktif, kode MFA salah, dan seterusnya), alamat IP, dan browser. Web meneruskan IP dan browser pengguna lewat header `X-Client-IP`/`X-Client-User-Agent`; gateway membuang header itu dari request luar supaya tidak bisa dipalsukan.
+- `GET /api/identity/auth/logins`: riwayat login akun sendiri.
+- `GET /api/identity/users/logins` (Admin): semua akun, termasuk percobaan dengan email yang tidak terdaftar.
+
 ## Web MVC
 
 Aplikasi ASP.NET Core MVC (Razor View + Bootstrap) di `src/Web/HRIS.Web`, dibuka lewat http://localhost:8080.
@@ -239,7 +253,7 @@ Saat `ASPNETCORE_ENVIRONMENT=Development` (bawaan docker compose), setiap servic
 - dokumen OpenAPI di `/openapi/v1.json`
 - halaman Scalar di `/scalar` untuk membaca dan mencoba endpoint
 
-Buka langsung lewat port service, misalnya http://localhost:5101/scalar (Identity), :5103 (Employee), :5105 (Attendance), :5107 (Payroll), :5109 (Notification).
+Buka langsung lewat port service, misalnya http://localhost:5101/scalar (Identity), :5103 (Employee), :5105 (Attendance), :5107 (Payroll), :5109 (Notification), :5111 (Audit).
 Untuk endpoint yang butuh login: ambil `accessToken` dari `POST /auth/login` di Identity, lalu isi di bagian Authentication (Bearer).
 Deskripsi endpoint diambil dari komentar XML di controller.
 

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using HRIS.BuildingBlocks.Audit;
 using HRIS.BuildingBlocks.Messaging;
 using HRIS.Payroll.Api.Contracts;
 using HRIS.Payroll.Api.Data;
@@ -15,8 +16,14 @@ public class PayrollService(
     PayrollCalculator calculator,
     IOptions<PayrollOptions> options,
     TimeProvider clock,
-    ILogger<PayrollService> logger)
+    ILogger<PayrollService> logger,
+    IAuditContext? auditContext = null)
 {
+    private AuditActor ActorOr(string name) => auditContext?.Actor ?? new AuditActor(null, name);
+
+    private static string PeriodLabel(int year, int month) =>
+        new DateTime(year, month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("id-ID"));
+
     public static readonly Expression<Func<PayrollRun, RunResponse>> ToRunResponse = r => new RunResponse(
         r.Id, r.Year, r.Month, r.Status.ToString(), r.WorkingDays, r.EmployeeCount,
         r.TotalGross, r.TotalDeductions, r.TotalNet, r.CreatedAt, r.CreatedByName, r.FinalizedAt, r.FinalizedByName);
@@ -140,6 +147,10 @@ public class PayrollService(
         run.TotalGross = payslips.Sum(p => p.GrossPay);
         run.TotalDeductions = payslips.Sum(p => p.TotalDeductions);
         run.TotalNet = payslips.Sum(p => p.NetPay);
+        db.AddAudit("payroll", AuditActions.PayrollRunCalculated, ActorOr(byName), "PayrollRun", run.Id.ToString(),
+            PeriodLabel(year, month),
+            $"Menghitung gaji {PeriodLabel(year, month)}: {run.EmployeeCount} karyawan, total bersih {AuditChanges.Rupiah(run.TotalNet)}",
+            UtcNow);
 
         try
         {
@@ -171,6 +182,10 @@ public class PayrollService(
                 new PayslipIssued(p.Id, p.EmployeeId, p.EmployeeName, p.Email, run.Year, run.Month, p.NetPay),
                 UtcNow);
         }
+        db.AddAudit("payroll", AuditActions.PayrollRunFinalized, ActorOr(byName), "PayrollRun", run.Id.ToString(),
+            PeriodLabel(run.Year, run.Month),
+            $"Memfinalkan gaji {PeriodLabel(run.Year, run.Month)}: {run.EmployeeCount} slip gaji, total bersih {AuditChanges.Rupiah(run.TotalNet)}",
+            UtcNow, new AuditChanges().Add("Status", "Draft", "Final"));
 
         await db.SaveChangesAsync(ct);
         return Result<RunDetailResponse>.Ok(Detail(run, []));

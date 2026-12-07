@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using HRIS.BuildingBlocks.Audit;
 using HRIS.Identity.Api.Contracts;
 using HRIS.Identity.Api.Data;
 using HRIS.Identity.Api.Domain;
@@ -30,8 +31,11 @@ public class MfaService(
     TokenService tokens,
     IPasswordHasher<User> hasher,
     IDataProtectionProvider protection,
-    TimeProvider clock)
+    TimeProvider clock,
+    IAuditContext? auditContext = null)
 {
+    private AuditActor Self(User user) => new(user.Id, user.FullName);
+
     public const string Issuer = "HRIS";
     public const int RecoveryCodeCount = 8;
     public const int MaxFailedAttempts = 5;
@@ -81,6 +85,9 @@ public class MfaService(
         user.MfaFailedAttempts = 0;
         user.MfaLockedUntil = null;
         var codes = ReplaceRecoveryCodes(user);
+        db.AddAudit("identity", AuditActions.MfaEnabled, Self(user), "User", user.Id.ToString(), user.FullName,
+            $"Mengaktifkan verifikasi dua langkah untuk akun {user.Email}", Now.UtcDateTime,
+            new AuditChanges().Flag("Verifikasi dua langkah", false, true));
         await db.SaveChangesAsync(ct);
         return MfaResult<MfaEnableResponse>.Success(new MfaEnableResponse(codes));
     }
@@ -111,6 +118,9 @@ public class MfaService(
         if (check is not null) { await db.SaveChangesAsync(ct); return MfaResult<bool>.Fail(check.Value.Status, check.Value.Error); }
 
         TurnOff(user);
+        db.AddAudit("identity", AuditActions.MfaDisabled, Self(user), "User", user.Id.ToString(), user.FullName,
+            $"Menonaktifkan verifikasi dua langkah untuk akun {user.Email}", Now.UtcDateTime,
+            new AuditChanges().Flag("Verifikasi dua langkah", true, false));
         await db.SaveChangesAsync(ct);
         return MfaResult<bool>.Success(true);
     }
@@ -120,7 +130,11 @@ public class MfaService(
     {
         var user = await db.Users.Include(u => u.RecoveryCodes).SingleOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null) return false;
+        var wasEnabled = user.MfaEnabled;
         TurnOff(user);
+        db.AddAudit("identity", AuditActions.UserMfaReset, auditContext?.Actor ?? AuditActor.System, "User", user.Id.ToString(), user.FullName,
+            $"Mereset verifikasi dua langkah akun {user.Email}; semua sesi login dicabut", Now.UtcDateTime,
+            new AuditChanges().Flag("Verifikasi dua langkah", wasEnabled, false));
         await db.SaveChangesAsync(ct);
         await auth.RevokeAllAsync(userId, Now.UtcDateTime, ct);
         return true;
@@ -142,10 +156,14 @@ public class MfaService(
         var check = CheckCode(user, code);
         if (check is not null)
         {
+            auth.History.Record(user, user.Email, succeeded: false,
+                check.Value.Status == StatusCodes.Status429TooManyRequests ? LoginFailureReasons.MfaLocked : LoginFailureReasons.MfaFailed,
+                usedMfa: true);
             await db.SaveChangesAsync(ct);
             return MfaResult<TokenResponse>.Fail(check.Value.Status, check.Value.Error);
         }
 
+        auth.History.Record(user, user.Email, succeeded: true, usedMfa: true);
         return MfaResult<TokenResponse>.Success(await auth.IssueTokensAsync(user, ct));
     }
 
