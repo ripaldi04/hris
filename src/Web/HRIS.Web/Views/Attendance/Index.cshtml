@@ -5,60 +5,101 @@
     var rec = t.Record;
     var prev = new DateTime(Model.Year, Model.Month, 1).AddMonths(-1);
     var next = new DateTime(Model.Year, Model.Month, 1).AddMonths(1);
+    var hist = Model.History;
+    var present = hist.Count;
+    var lateCount = hist.Count(a => a.IsLate);
+    var lateMinutes = hist.Sum(a => a.LateMinutes);
+    var totalHours = hist.Sum(a => a.WorkedHours ?? 0);
+    var noCheckout = hist.Count(a => a.CheckOutAt is null);
 }
 <h1 class="h3 mb-4">Absensi</h1>
 
-<div class="card shadow-sm mb-4" style="max-width: 40rem">
-    <div class="card-body">
-        <div class="text-body-secondary small">@Display.Date(t.WorkDate)</div>
-        <div class="small mb-3">Jam kerja @t.WorkStart.ToString("HH:mm")–@t.WorkEnd.ToString("HH:mm") WIB</div>
+<div class="row g-4 mb-4">
+    @* Baris atas: absen hari ini dan ringkasan bulan dibuat sama tinggi. *@
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-1">Absen hari ini</h2>
+                <div class="text-body-secondary small">@Display.Date(t.WorkDate)</div>
+                <div class="small mb-3">Jam kerja @t.WorkStart.ToString("HH:mm")–@t.WorkEnd.ToString("HH:mm") WIB</div>
 
-        @if (t.OnLeave is not null)
-        {
-            <div class="alert alert-info mb-0">Anda sedang @LeaveLabels.Type(t.OnLeave.Type).ToLowerInvariant() hari ini.</div>
-        }
-        else if (!t.IsWorkingDay)
-        {
-            <div class="alert alert-secondary mb-0">Hari ini bukan hari kerja.</div>
-        }
-        else
-        {
-            <div class="row text-center mb-3">
-                <div class="col">
-                    <div class="text-body-secondary small">Masuk</div>
-                    <div class="fs-3">@Display.Time(rec?.CheckInAt)</div>
-                    @if (rec?.IsLate == true)
+                @if (t.OnLeave is not null)
+                {
+                    <div class="alert alert-info mb-0">Anda sedang @LeaveLabels.Type(t.OnLeave.Type).ToLowerInvariant() hari ini.</div>
+                }
+                else if (!t.IsWorkingDay)
+                {
+                    <div class="alert alert-secondary mb-0">Hari ini bukan hari kerja.</div>
+                }
+                else
+                {
+                    <div class="row text-center mb-3">
+                        <div class="col">
+                            <div class="text-body-secondary small">Masuk</div>
+                            <div class="fs-3">@Display.Time(rec?.CheckInAt)</div>
+                            @if (rec?.IsLate == true)
+                            {
+                                <span class="badge text-bg-warning">Terlambat @rec.LateMinutes menit</span>
+                            }
+                        </div>
+                        <div class="col">
+                            <div class="text-body-secondary small">Pulang</div>
+                            <div class="fs-3">@Display.Time(rec?.CheckOutAt)</div>
+                            @if (rec?.WorkedHours is double h)
+                            {
+                                <span class="small text-body-secondary">@h.ToString("0.##") jam</span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (rec is null)
                     {
-                        <span class="badge text-bg-warning">Terlambat @rec.LateMinutes menit</span>
+                        <form asp-action="CheckIn" method="post">
+                            <button type="submit" class="btn btn-primary btn-lg w-100">Absen masuk</button>
+                        </form>
                     }
-                </div>
-                <div class="col">
-                    <div class="text-body-secondary small">Pulang</div>
-                    <div class="fs-3">@Display.Time(rec?.CheckOutAt)</div>
-                    @if (rec?.WorkedHours is double h)
+                    else if (rec.CheckOutAt is null)
                     {
-                        <span class="small text-body-secondary">@h.ToString("0.##") jam</span>
+                        <form asp-action="CheckOut" method="post" data-confirm="Absen pulang sekarang?">
+                            <button type="submit" class="btn btn-outline-primary btn-lg w-100">Absen pulang</button>
+                        </form>
                     }
-                </div>
+                    else
+                    {
+                        <div class="alert alert-success mb-0 text-center">Absensi hari ini sudah lengkap.</div>
+                    }
+                }
             </div>
+        </div>
+    </div>
 
-            @if (rec is null)
-            {
-                <form asp-action="CheckIn" method="post">
-                    <button type="submit" class="btn btn-primary btn-lg w-100">Absen masuk</button>
-                </form>
-            }
-            else if (rec.CheckOutAt is null)
-            {
-                <form asp-action="CheckOut" method="post" data-confirm="Absen pulang sekarang?">
-                    <button type="submit" class="btn btn-outline-primary btn-lg w-100">Absen pulang</button>
-                </form>
-            }
-            else
-            {
-                <div class="alert alert-success mb-0 text-center">Absensi hari ini sudah lengkap.</div>
-            }
-        }
+    @* Ringkasan bulan yang sedang dilihat, dihitung dari riwayat di bawah. *@
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+                <h2 class="h6 mb-3">Ringkasan @Model.MonthLabel</h2>
+                <div class="row g-3 flex-grow-1 align-content-start">
+                    <div class="col-6">
+                        <div class="text-body-secondary small">Hari hadir</div>
+                        <div class="stat-value">@present <span class="fs-6 fw-normal text-body-secondary">hari</span></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-body-secondary small">Total jam kerja</div>
+                        <div class="stat-value">@totalHours.ToString("0.#") <span class="fs-6 fw-normal text-body-secondary">jam</span></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-body-secondary small">Terlambat</div>
+                        <div class="stat-value">@lateCount <span class="fs-6 fw-normal text-body-secondary">kali</span></div>
+                        @if (lateMinutes > 0) { <div class="small text-body-secondary">total @lateMinutes menit</div> }
+                    </div>
+                    <div class="col-6">
+                        <div class="text-body-secondary small">Belum absen pulang</div>
+                        <div class="stat-value">@noCheckout <span class="fs-6 fw-normal text-body-secondary">hari</span></div>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-3 mb-0">Keterlambatan dan cuti di luar tanggungan dapat memotong gaji bulan ini.</p>
+            </div>
+        </div>
     </div>
 </div>
 
