@@ -44,12 +44,13 @@
                     <th scope="col">Departemen</th>
                     <th scope="col">Jabatan</th>
                     <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 @if (r.Items.Count == 0)
                 {
-                    <tr><td colspan="5" class="text-center text-body-secondary py-4">Tidak ada karyawan yang cocok.</td></tr>
+                    <tr><td colspan="6" class="text-center text-body-secondary py-4">Tidak ada karyawan yang cocok.</td></tr>
                 }
                 @foreach (var e in r.Items)
                 {
@@ -62,6 +63,10 @@
                         <td>@e.DepartmentName</td>
                         <td>@e.PositionName</td>
                         <td><span class="badge @EmploymentStatuses.Badge(e.Status)">@EmploymentStatuses.Label(e.Status)</span></td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@e.Id"
+                               aria-label="Kelola data @e.FullName">@Icons.Get("user", 16) Kelola</a>
+                        </td>
                     </tr>
                 }
             </tbody>

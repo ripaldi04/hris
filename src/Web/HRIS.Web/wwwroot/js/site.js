@@ -89,3 +89,28 @@ document.querySelectorAll('[data-print]').forEach(function (btn) {
     document.addEventListener('focusout', hide);
     window.addEventListener('scroll', hide, { passive: true });
 })();
+
+// Isian rupiah: <input data-rupiah="idInputTersembunyi"> menampilkan titik ribuan (6.000.000)
+// sambil mengetik, dan menyalin angka murninya (6000000) ke input tersembunyi yang dikirim ke server.
+document.querySelectorAll('input[data-rupiah]').forEach(function (input) {
+    var target = document.getElementById(input.dataset.rupiah);
+    if (!target) return;
+
+    function format() {
+        var caret = input.selectionStart == null ? input.value.length : input.selectionStart;
+        var digitsBeforeCaret = input.value.slice(0, caret).replace(/\D/g, '').length;
+        var digits = input.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+        input.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        target.value = digits;
+
+        // Kembalikan kursor ke posisi digit yang sama setelah titik ditambahkan.
+        var pos = 0, seen = 0;
+        while (pos < input.value.length && seen < digitsBeforeCaret) {
+            if (/\d/.test(input.value[pos])) seen++;
+            pos++;
+        }
+        if (document.activeElement === input) input.setSelectionRange(pos, pos);
+    }
+
+    input.addEventListener('input', format);
+});

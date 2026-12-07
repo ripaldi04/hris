@@ -2,7 +2,10 @@
 @{
     ViewData["Title"] = "Penggajian";
 }
-<h1 class="h3 mb-3">Penggajian</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Penggajian</h1>
+    <a class="btn btn-outline-primary" asp-controller="Employees" asp-action="Index">@Icons.Get("wallet", 18) Atur gaji karyawan</a>
+</div>
 
 <div class="row g-4">
     <div class="col-lg-4">

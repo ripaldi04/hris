@@ -338,3 +338,7 @@ body.auth .auth-lead { color: rgba(255, 255, 255, .85); }
   body { background: #fff; }
   .card, .page-head, .stat { box-shadow: none !important; }
 }
+
+/* Kartu data gaji: dituju tombol "Atur gaji" (#gaji), beri jarak dari topbar dan sorot sebentar. */
+.salary-card { scroll-margin-top: 5rem; }
+.salary-card:target { box-shadow: 0 0 0 3px rgba(37, 125, 224, .35) !important; transition: box-shadow .3s; }

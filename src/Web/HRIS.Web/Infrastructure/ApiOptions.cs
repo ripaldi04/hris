@@ -24,6 +24,8 @@ public static class Display
     public static string Stamp(DateTime? utc) =>
         utc is null ? "-" : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Zone).ToString("d MMM yyyy HH:mm", Id);
     public static string Money(decimal value) => "Rp " + value.ToString("N0", Id);
+    /// <summary>Angka dengan titik pemisah ribuan (6.000.000), untuk isian rupiah.</summary>
+    public static string Number(decimal? value) => value?.ToString("N0", Id) ?? string.Empty;
     public static string Period(int year, int month) => new DateTime(year, month, 1).ToString("MMMM yyyy", Id);
 }
 

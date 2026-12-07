@@ -13,7 +13,10 @@
 <div class="row g-4">
     <div class="col-lg-8">
         <partial name="_EmployeeCard" model="e" />
-        <a class="btn btn-outline-primary mt-3" asp-action="Edit" asp-route-id="@e.Id">Ubah data</a>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@e.Id">Ubah data</a>
+            <a class="btn btn-primary" href="#gaji">@Icons.Get("wallet", 18) Atur gaji</a>
+        </div>
     </div>
     <div class="col-lg-4 d-flex flex-column gap-4">
         <div class="card shadow-sm">
@@ -33,7 +36,7 @@
             </div>
         </div>
 
-        <div class="card shadow-sm">
+        <div class="card shadow-sm salary-card" id="gaji">
             <div class="card-body">
                 <h2 class="h6">Data gaji</h2>
                 @if (Model.Salary is null)
@@ -50,7 +53,11 @@
                         <label asp-for="SalaryForm.BaseSalary" class="form-label small"></label>
                         <div class="input-group">
                             <span class="input-group-text">Rp</span>
-                            <input asp-for="SalaryForm.BaseSalary" type="number" min="1" step="1" class="form-control" />
+                            @* Kotak yang terlihat memakai titik ribuan; nilai angka murninya dikirim lewat input tersembunyi. *@
+                            <input id="@Html.IdFor(m => m.SalaryForm.BaseSalary)" type="text" inputmode="numeric" autocomplete="off"
+                                   class="form-control" value="@Display.Number(Model.SalaryForm.BaseSalary)"
+                                   data-rupiah="@(Html.IdFor(m => m.SalaryForm.BaseSalary))_value" />
+                            <input asp-for="SalaryForm.BaseSalary" type="hidden" id="@(Html.IdFor(m => m.SalaryForm.BaseSalary))_value" />
                         </div>
                         <span asp-validation-for="SalaryForm.BaseSalary" class="text-danger small"></span>
                     </div>
@@ -58,7 +65,11 @@
                         <label asp-for="SalaryForm.FixedAllowance" class="form-label small"></label>
                         <div class="input-group">
                             <span class="input-group-text">Rp</span>
-                            <input asp-for="SalaryForm.FixedAllowance" type="number" min="0" step="1" class="form-control" />
+                            @* Kotak yang terlihat memakai titik ribuan; nilai angka murninya dikirim lewat input tersembunyi. *@
+                            <input id="@Html.IdFor(m => m.SalaryForm.FixedAllowance)" type="text" inputmode="numeric" autocomplete="off"
+                                   class="form-control" value="@Display.Number(Model.SalaryForm.FixedAllowance)"
+                                   data-rupiah="@(Html.IdFor(m => m.SalaryForm.FixedAllowance))_value" />
+                            <input asp-for="SalaryForm.FixedAllowance" type="hidden" id="@(Html.IdFor(m => m.SalaryForm.FixedAllowance))_value" />
                         </div>
                         <span asp-validation-for="SalaryForm.FixedAllowance" class="text-danger small"></span>
                     </div>
@@ -66,7 +77,11 @@
                         <label asp-for="SalaryForm.MealAllowancePerDay" class="form-label small"></label>
                         <div class="input-group">
                             <span class="input-group-text">Rp</span>
-                            <input asp-for="SalaryForm.MealAllowancePerDay" type="number" min="0" step="1" class="form-control" />
+                            @* Kotak yang terlihat memakai titik ribuan; nilai angka murninya dikirim lewat input tersembunyi. *@
+                            <input id="@Html.IdFor(m => m.SalaryForm.MealAllowancePerDay)" type="text" inputmode="numeric" autocomplete="off"
+                                   class="form-control" value="@Display.Number(Model.SalaryForm.MealAllowancePerDay)"
+                                   data-rupiah="@(Html.IdFor(m => m.SalaryForm.MealAllowancePerDay))_value" />
+                            <input asp-for="SalaryForm.MealAllowancePerDay" type="hidden" id="@(Html.IdFor(m => m.SalaryForm.MealAllowancePerDay))_value" />
                         </div>
                         <span asp-validation-for="SalaryForm.MealAllowancePerDay" class="text-danger small"></span>
                     </div>
