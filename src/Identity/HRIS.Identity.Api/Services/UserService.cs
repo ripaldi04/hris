@@ -14,7 +14,8 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
             .Select(u => new UserResponse(
                 u.Id, u.Email, u.FullName, u.IsActive,
                 u.UserRoles.Select(ur => ur.Role.Name).ToArray(),
-                u.CreatedAt))
+                u.CreatedAt,
+                u.ActivatedAt))
             .ToListAsync(ct);
 
     public async Task<UserResponse?> GetAsync(Guid id, CancellationToken ct = default) =>
@@ -23,7 +24,8 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
             .Select(u => new UserResponse(
                 u.Id, u.Email, u.FullName, u.IsActive,
                 u.UserRoles.Select(ur => ur.Role.Name).ToArray(),
-                u.CreatedAt))
+                u.CreatedAt,
+                u.ActivatedAt))
             .SingleOrDefaultAsync(ct);
 
     public async Task<(UserResponse? User, string? Error)> CreateAsync(CreateUserRequest req, CancellationToken ct = default)
@@ -42,6 +44,8 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher, AuthServ
             Email = email,
             FullName = req.FullName.Trim(),
             CreatedAt = clock.GetUtcNow().UtcDateTime,
+            // Password langsung ditentukan pembuat akun, jadi akun ini dianggap sudah aktif.
+            ActivatedAt = clock.GetUtcNow().UtcDateTime,
         };
         user.PasswordHash = hasher.HashPassword(user, req.Password);
         user.UserRoles = roles!.Select(r => new UserRole { Role = r }).ToList();

@@ -56,12 +56,17 @@ services:
       Jwt__Key: ${JWT_KEY:?isi JWT_KEY di .env (minimal 32 karakter)}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_USER:-hris}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
     ports:
       - "${IDENTITY_PORT:-5101}:8080"
     volumes:
       - identity-keys:/keys
     depends_on:
       sqlserver:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - hris-net

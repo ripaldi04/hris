@@ -33,6 +33,9 @@ public class EmployeeDetailsViewModel
     public EmployeeDto Employee { get; set; } = null!;
     public SalaryDto? Salary { get; set; }
     public SalaryFormViewModel SalaryForm { get; set; } = new();
+
+    /// <summary>Akun login karyawan, bila sudah terhubung.</summary>
+    public UserDto? Account { get; set; }
 }
 
 public class PayrollIndexViewModel

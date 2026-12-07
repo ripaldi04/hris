@@ -28,7 +28,13 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
         var r = await api.EmployeeAsync(id, ct);
         if (!r.Ok) return NotFound();
         var salary = (await payroll.SalaryAsync(id, ct)).Value;
-        return View(new EmployeeDetailsViewModel { Employee = r.Value!, Salary = salary, SalaryForm = SalaryFormViewModel.From(salary) });
+        return View(new EmployeeDetailsViewModel
+        {
+            Employee = r.Value!,
+            Salary = salary,
+            SalaryForm = SalaryFormViewModel.From(salary),
+            Account = await AccountOfAsync(r.Value!, ct),
+        });
     }
 
     /// <summary>Simpan komponen gaji tetap karyawan (Payroll API).</summary>
@@ -54,7 +60,58 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
             Employee = r.Value!,
             Salary = (await payroll.SalaryAsync(id, ct)).Value,
             SalaryForm = form,
+            Account = await AccountOfAsync(r.Value!, ct),
         });
+    }
+
+    /// <summary>Kirim (atau kirim ulang) undangan akun ke email karyawan, lalu hubungkan akunnya ke data karyawan.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Invite(Guid id, CancellationToken ct)
+    {
+        var r = await api.EmployeeAsync(id, ct);
+        if (!r.Ok) return NotFound();
+
+        var result = await InviteEmployeeAsync(r.Value!, await AccountOfAsync(r.Value!, ct), ct);
+        TempData[result.Ok ? "Success" : "Error"] = result.Message;
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Undang semua karyawan aktif yang belum punya akun login.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> InviteAll(CancellationToken ct)
+    {
+        var pending = new List<EmployeeDto>();
+        for (var page = 1; ; page++)
+        {
+            var batch = await api.EmployeesAsync(null, null, null, page, EmployeeApiClient.MaxPageSize, ct);
+            pending.AddRange(batch.Items.Where(e => e.UserId is null && EmploymentStatuses.IsWorking(e.Status)));
+            if (page >= batch.TotalPages) break;
+        }
+
+        if (pending.Count == 0)
+        {
+            TempData["Success"] = "Semua karyawan aktif sudah punya akun login.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        int invited = 0, linked = 0;
+        var failed = new List<string>();
+        foreach (var e in pending)
+        {
+            var result = await InviteEmployeeAsync(e, null, ct);
+            if (!result.Ok) failed.Add($"{e.FullName} ({result.Message})");
+            else if (result.Outcome == "AlreadyActive") linked++;
+            else invited++;
+        }
+
+        var summary = $"Undangan dikirim ke {invited} karyawan.";
+        if (linked > 0) summary += $" {linked} karyawan ternyata sudah punya akun aktif dan langsung dihubungkan.";
+        TempData["Success"] = summary;
+        if (failed.Count > 0)
+            TempData["Error"] = $"Gagal untuk {failed.Count} karyawan: {string.Join("; ", failed)}";
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
@@ -80,10 +137,31 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SetStatus(Guid id, string status, CancellationToken ct)
     {
+        var before = await api.EmployeeAsync(id, ct);
+        if (!before.Ok) return NotFound();
+
         var r = await api.SetStatusAsync(id, status, ct);
-        TempData[r.Ok ? "Success" : "Error"] = r.Ok
-            ? $"Status diubah menjadi {EmploymentStatuses.Label(status)}."
-            : r.Error;
+        if (!r.Ok)
+        {
+            TempData["Error"] = r.Error;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var message = $"Status diubah menjadi {EmploymentStatuses.Label(status)}.";
+
+        // Karyawan yang keluar tidak boleh login lagi; bila kembali bekerja, akunnya diaktifkan lagi.
+        var wasWorking = EmploymentStatuses.IsWorking(before.Value!.Status);
+        var isWorking = EmploymentStatuses.IsWorking(status);
+        if (r.Value!.UserId is { } userId && wasWorking != isWorking)
+        {
+            var account = await users.SetActiveAsync(userId, isWorking, ct);
+            if (account.Ok)
+                message += isWorking ? " Akun loginnya diaktifkan kembali." : " Akun loginnya dinonaktifkan.";
+            else
+                TempData["Error"] = $"Status tersimpan, tapi akun login tidak bisa diubah otomatis: {account.Error ?? "akses ditolak"}. Minta Admin mengubahnya.";
+        }
+
+        TempData["Success"] = message;
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -105,6 +183,41 @@ public class EmployeesController(EmployeeApiClient api, UsersApiClient users, Pa
             ? $"Karyawan {r.Value!.FullName} ditambahkan dengan nomor {r.Value.EmployeeNumber}."
             : "Perubahan disimpan.";
         return RedirectToAction(nameof(Details), new { id = r.Value!.Id });
+    }
+
+    private async Task<UserDto?> AccountOfAsync(EmployeeDto e, CancellationToken ct) =>
+        e.UserId is { } userId ? (await users.GetAsync(userId, ct)).Value : null;
+
+    private record InviteOutcome(bool Ok, string Message, string? Outcome = null);
+
+    private async Task<InviteOutcome> InviteEmployeeAsync(EmployeeDto e, UserDto? account, CancellationToken ct)
+    {
+        if (!EmploymentStatuses.IsWorking(e.Status))
+            return new(false, $"{e.FullName} sudah tidak bekerja; undangan tidak dikirim.");
+        if (account is { PendingActivation: false })
+            return new(false, $"{e.FullName} sudah punya akun aktif ({account.Email}).");
+
+        // Bila sudah terhubung ke akun yang belum aktif, kirim ulang ke email akun itu.
+        var invite = await users.InviteAsync(account?.Email ?? e.Email, account?.FullName ?? e.FullName, ct);
+        if (!invite.Ok)
+            return new(false, invite.Error ?? "Undangan gagal dikirim.");
+
+        var user = invite.Value!.User;
+        if (e.UserId != user.Id)
+        {
+            var form = EmployeeFormViewModel.From(e);
+            form.UserId = user.Id;
+            var saved = await api.SaveEmployeeAsync(e.Id, form.ToRequest(), ct);
+            if (!saved.Ok)
+                return new(false, $"Akun dibuat, tapi gagal dihubungkan ke data karyawan: {saved.Error}");
+        }
+
+        return invite.Value.Outcome switch
+        {
+            "AlreadyActive" => new(true, $"{user.Email} sudah punya akun aktif, jadi tidak ada email yang dikirim. Akun itu sekarang terhubung ke {e.FullName}.", "AlreadyActive"),
+            "Resent" => new(true, $"Undangan dikirim ulang ke {user.Email}. Tautan sebelumnya tidak berlaku lagi.", "Resent"),
+            _ => new(true, $"Undangan dikirim ke {user.Email}. Tautan berlaku 3 hari.", "Invited"),
+        };
     }
 
     private async Task<EmployeeFormViewModel> FillListsAsync(EmployeeFormViewModel model, CancellationToken ct)

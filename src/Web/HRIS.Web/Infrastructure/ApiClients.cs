@@ -47,7 +47,7 @@ public abstract class ApiClientBase(HttpClient http)
     }
 }
 
-/// <summary>Panggilan ke Identity API yang tidak butuh token: login, refresh, logout.</summary>
+/// <summary>Panggilan ke Identity API yang tidak butuh token: login, refresh, logout, aktivasi akun, dan lupa password.</summary>
 public class IdentityClient(HttpClient http) : ApiClientBase(http)
 {
     /// <summary>
@@ -72,6 +72,17 @@ public class IdentityClient(HttpClient http) : ApiClientBase(http)
 
     public Task LogoutAsync(string refreshToken, CancellationToken ct = default) =>
         SendAsync<bool>(HttpMethod.Post, "auth/logout", new { refreshToken }, ct);
+
+    /// <summary>Minta tautan reset password. Jawaban API selalu sama, baik email terdaftar maupun tidak.</summary>
+    public Task<ApiResult<bool>> ForgotPasswordAsync(string email, CancellationToken ct = default) =>
+        SendAsync<bool>(HttpMethod.Post, "auth/password/forgot", new { email }, ct);
+
+    /// <summary>Data pemilik token undangan/reset, atau gagal bila token tidak berlaku.</summary>
+    public Task<ApiResult<TokenInfoDto>> CheckTokenAsync(string token, CancellationToken ct = default) =>
+        SendAsync<TokenInfoDto>(HttpMethod.Post, "auth/password/check", new { token }, ct);
+
+    public Task<ApiResult<bool>> SetPasswordAsync(string token, string newPassword, CancellationToken ct = default) =>
+        SendAsync<bool>(HttpMethod.Post, "auth/password/set", new { token, newPassword }, ct);
 }
 
 /// <summary>Pengaturan MFA akun sendiri di Identity API. Butuh token user yang login.</summary>
@@ -98,6 +109,16 @@ public class UsersApiClient(HttpClient http) : ApiClientBase(http)
 {
     public async Task<List<UserDto>> ListAsync(CancellationToken ct = default) =>
         (await SendAsync<List<UserDto>>(HttpMethod.Get, "users", ct: ct)).Value ?? [];
+
+    public Task<ApiResult<UserDto>> GetAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<UserDto>(HttpMethod.Get, $"users/{id}", ct: ct);
+
+    /// <summary>Buat akun tanpa password dan kirim email undangan (atau kirim ulang bila belum diaktifkan).</summary>
+    public Task<ApiResult<InviteResultDto>> InviteAsync(string email, string fullName, CancellationToken ct = default) =>
+        SendAsync<InviteResultDto>(HttpMethod.Post, "users/invitations", new { email, fullName }, ct);
+
+    public Task<ApiResult<UserDto>> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default) =>
+        SendAsync<UserDto>(HttpMethod.Put, $"users/{id}/active", new { isActive }, ct);
 }
 
 /// <summary>Attendance API: absensi dan cuti.</summary>
@@ -172,6 +193,9 @@ public class PayrollApiClient(HttpClient http) : ApiClientBase(http)
 /// <summary>Employee API: departemen, jabatan, dan karyawan.</summary>
 public class EmployeeApiClient(HttpClient http) : ApiClientBase(http)
 {
+    /// <summary>Batas ukuran halaman di Employee API.</summary>
+    public const int MaxPageSize = 100;
+
     // Departemen
     public async Task<List<DepartmentDto>> DepartmentsAsync(bool includeInactive = false, CancellationToken ct = default) =>
         (await SendAsync<List<DepartmentDto>>(HttpMethod.Get, $"departments?includeInactive={includeInactive}", ct: ct)).Value ?? [];

@@ -24,13 +24,34 @@ public record SetRolesRequest([Required] string[] Roles);
 
 public record SetActiveRequest(bool IsActive);
 
+/// <param name="ActivatedAt">Kapan user membuat password sendiri. Null = undangan belum diterima.</param>
 public record UserResponse(
     Guid Id,
     string Email,
     string FullName,
     bool IsActive,
     string[] Roles,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    DateTime? ActivatedAt);
+
+/// <summary>Undang karyawan: akun dibuat tanpa password, lalu tautan untuk membuat password dikirim ke email.</summary>
+public record InviteUserRequest(
+    [Required, EmailAddress, MaxLength(256)] string Email,
+    [Required, MaxLength(150)] string FullName);
+
+/// <param name="Outcome">Invited (akun baru), Resent (undangan dikirim ulang), atau AlreadyActive (akun sudah aktif, tidak ada email).</param>
+public record InviteResponse(UserResponse User, string Outcome);
+
+public record ForgotPasswordRequest([Required, EmailAddress, MaxLength(256)] string Email);
+
+public record TokenCheckRequest([Required, MaxLength(200)] string Token);
+
+/// <param name="Purpose">Invitation atau PasswordReset.</param>
+public record TokenInfoResponse(string Email, string FullName, string Purpose, DateTime ExpiresAt);
+
+public record SetPasswordRequest(
+    [Required, MaxLength(200)] string Token,
+    [Required, MinLength(8), MaxLength(128)] string NewPassword);
 
 /// <summary>Jawaban login bila MFA aktif: masukkan kode di POST /auth/mfa/verify.</summary>
 public record MfaChallengeResponse(bool MfaRequired, string MfaToken, DateTime MfaTokenExpiresAt);

@@ -38,6 +38,8 @@ public class NotificationHandler(
             {
                 EventNames.PayslipIssued => Render(json, (PayslipIssued e) => templates.PayslipIssued(e)),
                 EventNames.LeaveReviewed => Render(json, (LeaveReviewed e) => templates.LeaveReviewed(e)),
+                EventNames.UserInvited => Render(json, (UserInvited e) => templates.UserInvited(e)),
+                EventNames.PasswordResetRequested => Render(json, (PasswordResetRequested e) => templates.PasswordResetRequested(e)),
                 _ => null,
             };
         }

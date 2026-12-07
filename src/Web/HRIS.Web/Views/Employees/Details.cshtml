@@ -1,6 +1,7 @@
 @model EmployeeDetailsViewModel
 @{
     var e = Model.Employee;
+    var acc = Model.Account;
     ViewData["Title"] = e.FullName;
 }
 <nav aria-label="breadcrumb">
@@ -33,7 +34,57 @@
                     </select>
                     <button type="submit" class="btn btn-outline-secondary w-100">Simpan status</button>
                 </form>
-                <p class="small text-body-secondary mt-auto pt-3 mb-0">Data karyawan tidak dihapus; hanya statusnya yang berubah.</p>
+                <p class="small text-body-secondary mt-2 mb-0">Data karyawan tidak dihapus; hanya statusnya yang berubah.</p>
+
+                <hr class="my-3" />
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h6 mb-0">Akun login</h2>
+                    @if (acc is null)
+                    {
+                        <span class="badge text-bg-secondary">Belum ada</span>
+                    }
+                    else if (!acc.IsActive)
+                    {
+                        <span class="badge text-bg-danger">Nonaktif</span>
+                    }
+                    else if (acc.PendingActivation)
+                    {
+                        <span class="badge text-bg-warning">Menunggu aktivasi</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-success">Aktif</span>
+                    }
+                </div>
+                @if (acc is null)
+                {
+                    <p class="small text-body-secondary mb-2">Karyawan belum bisa login untuk absen, mengajukan cuti, dan melihat slip gaji.</p>
+                }
+                else
+                {
+                    <div class="small text-break">@acc.Email</div>
+                    <p class="small text-body-secondary mb-2">
+                        @if (!acc.IsActive)
+                        {
+                            @:Tidak bisa login. Akun diaktifkan lagi bila status karyawan kembali aktif.
+                        }
+                        else if (acc.PendingActivation)
+                        {
+                            @:Undangan sudah dikirim, tapi karyawan belum membuat password.
+                        }
+                        else
+                        {
+                            @:Aktif sejak @Display.Stamp(acc.ActivatedAt).
+                        }
+                    </p>
+                }
+                @if (EmploymentStatuses.IsWorking(e.Status) && (acc is null || (acc.IsActive && acc.PendingActivation)))
+                {
+                    <form asp-action="Invite" asp-route-id="@e.Id" method="post" class="mt-auto">
+                        <button type="submit" class="btn btn-primary w-100">@Icons.Get("send", 18) @(acc is null ? "Kirim undangan" : "Kirim ulang undangan")</button>
+                    </form>
+                    <p class="small text-body-secondary mt-2 mb-0">Tautan untuk membuat password dikirim ke @(acc?.Email ?? e.Email).</p>
+                }
             </div>
         </div>
     </div>

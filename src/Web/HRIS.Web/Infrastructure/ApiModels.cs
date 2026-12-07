@@ -20,7 +20,20 @@ public record MfaSetupDto(string Secret, string OtpAuthUri);
 
 public record MfaCodesDto(string[] RecoveryCodes);
 
-public record UserDto(Guid Id, string Email, string FullName, bool IsActive, string[] Roles, DateTime CreatedAt);
+/// <param name="ActivatedAt">Kapan user membuat password sendiri. Null = undangan belum diterima.</param>
+public record UserDto(Guid Id, string Email, string FullName, bool IsActive, string[] Roles, DateTime CreatedAt, DateTime? ActivatedAt = null)
+{
+    public bool PendingActivation => ActivatedAt is null;
+}
+
+/// <param name="Outcome">Invited, Resent, atau AlreadyActive.</param>
+public record InviteResultDto(UserDto User, string Outcome);
+
+/// <param name="Purpose">Invitation atau PasswordReset.</param>
+public record TokenInfoDto(string Email, string FullName, string Purpose, DateTime ExpiresAt)
+{
+    public bool IsInvitation => Purpose == "Invitation";
+}
 
 public record DepartmentDto(int Id, string Code, string Name, bool IsActive, int EmployeeCount);
 
@@ -111,6 +124,9 @@ public record PagedResult<T>(List<T> Items, int Page, int PageSize, int TotalCou
 public static class EmploymentStatuses
 {
     public static readonly string[] All = ["Active", "OnLeave", "Resigned", "Terminated"];
+
+    /// <summary>Masih bekerja (aktif atau cuti panjang): boleh punya akun login yang aktif.</summary>
+    public static bool IsWorking(string status) => status is "Active" or "OnLeave";
 
     public static string Label(string status) => status switch
     {

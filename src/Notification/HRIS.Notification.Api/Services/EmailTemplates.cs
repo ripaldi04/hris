@@ -45,6 +45,41 @@ public class EmailTemplates(string webBaseUrl)
         return new EmailMessage(e.Email, e.EmployeeName, $"Pengajuan cuti {result}", Layout(body));
     }
 
+    /// <summary>Undangan akun: tautan untuk membuat password pertama. Token sudah aman untuk URL (Base64Url).</summary>
+    public EmailMessage UserInvited(UserInvited e)
+    {
+        var link = $"{_web}/Account/SetPassword?token={Uri.EscapeDataString(e.Token)}";
+        var body = $"""
+            <p>Halo {Html.Encode(e.FullName)},</p>
+            <p>{Html.Encode(e.InvitedByName)} mengundang Anda untuk memakai HRIS: absen, mengajukan cuti, dan melihat slip gaji.</p>
+            <p>Login dengan email <strong>{Html.Encode(e.Email)}</strong>. Buat password Anda lewat tombol berikut:</p>
+            {Button(link, "Buat password")}
+            <p style="color:#6c757d;font-size:13px">Tautan berlaku sampai {Html.Encode(Stamp(e.ExpiresAt))} WIB dan hanya bisa dipakai sekali.
+            Bila tidak merasa bekerja di perusahaan ini, abaikan email ini.</p>
+            """;
+        return new EmailMessage(e.Email, e.FullName, "Undangan akun HRIS", Layout(body));
+    }
+
+    public EmailMessage PasswordResetRequested(PasswordResetRequested e)
+    {
+        var link = $"{_web}/Account/SetPassword?token={Uri.EscapeDataString(e.Token)}";
+        var body = $"""
+            <p>Halo {Html.Encode(e.FullName)},</p>
+            <p>Ada permintaan untuk mengganti password akun HRIS Anda ({Html.Encode(e.Email)}).</p>
+            {Button(link, "Buat password baru")}
+            <p style="color:#6c757d;font-size:13px">Tautan berlaku sampai {Html.Encode(Stamp(e.ExpiresAt))} WIB dan hanya bisa dipakai sekali.
+            Bila Anda tidak memintanya, abaikan email ini; password Anda tidak berubah.</p>
+            """;
+        return new EmailMessage(e.Email, e.FullName, "Reset password HRIS", Layout(body));
+    }
+
+    private static string Button(string href, string text) =>
+        $"""<p><a href="{Html.Encode(href)}" style="display:inline-block;background:#1b6fd6;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:600">{Html.Encode(text)}</a></p><p style="font-size:13px;color:#6c757d">Bila tombol tidak bisa diklik, salin alamat ini ke browser:<br>{Html.Encode(href)}</p>""";
+
+    // Waktu kedaluwarsa ditampilkan dalam WIB (UTC+7, tanpa perubahan musim).
+    private static string Stamp(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(7).ToString("d MMMM yyyy HH:mm", Id);
+
     private static string LeaveType(string type) => type switch
     {
         "Annual" => "cuti tahunan",

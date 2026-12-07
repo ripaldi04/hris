@@ -12,7 +12,7 @@ namespace HRIS.Identity.Api.Controllers;
 [ApiController]
 [Route("users")]
 [Authorize(Roles = $"{Roles.Admin},{Roles.HR}")]
-public class UsersController(UserService users, MfaService mfa) : ControllerBase
+public class UsersController(UserService users, MfaService mfa, AccountService accounts) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<UserResponse>> List(CancellationToken ct) => await users.ListAsync(ct);
@@ -38,6 +38,24 @@ public class UsersController(UserService users, MfaService mfa) : ControllerBase
             : CreatedAtAction(nameof(Get), new { id = user!.Id }, user);
     }
 
+    /// <summary>Mengundang karyawan: akun dibuat tanpa password dan tautan aktivasi dikirim ke emailnya.</summary>
+    /// <remarks>
+    /// Bila akun dengan email itu sudah ada tapi belum diaktifkan, undangan dikirim ulang (tautan lama tidak berlaku).
+    /// Bila akunnya sudah aktif, tidak ada email yang dikirim (<c>outcome: AlreadyActive</c>).
+    /// Akun baru selalu berperan Employee.
+    /// </remarks>
+    [HttpPost("invitations")]
+    [ProducesResponseType<InviteResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Invite(InviteUserRequest req, CancellationToken ct)
+    {
+        var invitedBy = User.FindFirstValue("name") ?? "HR";
+        var r = await accounts.InviteAsync(req, invitedBy, ct);
+        return r.Error is not null
+            ? Problem(statusCode: 400, title: r.Error)
+            : Ok(new InviteResponse(r.User!, r.Outcome!.Value.ToString()));
+    }
+
     [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id:guid}/roles")]
     public async Task<IActionResult> SetRoles(Guid id, SetRolesRequest req, CancellationToken ct)
@@ -47,12 +65,20 @@ public class UsersController(UserService users, MfaService mfa) : ControllerBase
         return user is null ? NotFound() : Ok(user);
     }
 
-    [Authorize(Roles = Roles.Admin)]
+    /// <summary>Mengaktifkan atau menonaktifkan akun. HR hanya boleh untuk akun yang perannya Employee saja.</summary>
+    /// <remarks>Dipakai otomatis saat status karyawan berubah menjadi keluar (resign/diberhentikan) atau aktif kembali.</remarks>
     [HttpPut("{id:guid}/active")]
     public async Task<IActionResult> SetActive(Guid id, SetActiveRequest req, CancellationToken ct)
     {
         if (!req.IsActive && User.FindFirstValue(JwtRegisteredClaimNames.Sub) == id.ToString())
             return Problem(statusCode: 400, title: "Tidak bisa menonaktifkan akun sendiri.");
+
+        if (!User.IsInRole(Roles.Admin))
+        {
+            var target = await users.GetAsync(id, ct);
+            if (target is null) return NotFound();
+            if (target.Roles.Any(r => r != Roles.Employee)) return Forbid();
+        }
 
         var user = await users.SetActiveAsync(id, req.IsActive, ct);
         return user is null ? NotFound() : Ok(user);

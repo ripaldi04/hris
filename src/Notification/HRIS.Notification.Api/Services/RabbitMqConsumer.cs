@@ -23,7 +23,13 @@ public class RabbitMqConsumer(
     public const int MaxAttempts = 5;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
-    private static readonly string[] Events = [EventNames.PayslipIssued, EventNames.LeaveReviewed];
+    private static readonly string[] Events =
+    [
+        EventNames.PayslipIssued,
+        EventNames.LeaveReviewed,
+        EventNames.UserInvited,
+        EventNames.PasswordResetRequested,
+    ];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -36,7 +36,7 @@ public static class DbInitializer
         }
 
         var adminRole = await db.Roles.SingleAsync(r => r.Name == Roles.Admin, ct);
-        var admin = new User { Email = email, FullName = "Administrator" };
+        var admin = new User { Email = email, FullName = "Administrator", ActivatedAt = DateTime.UtcNow };
         admin.PasswordHash = hasher.HashPassword(admin, password);
         admin.UserRoles.Add(new UserRole { Role = adminRole });
 

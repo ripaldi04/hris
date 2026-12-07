@@ -33,7 +33,8 @@ public class AuthService(
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .SingleOrDefaultAsync(u => u.Email == normalized, ct);
 
-        if (user is null)
+        // Akun undangan yang belum membuat password juga tidak bisa login.
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash))
         {
             hasher.VerifyHashedPassword(new User(), DummyHash, password);
             return null;

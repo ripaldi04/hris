@@ -6,3 +6,6 @@ TestResults/
 .env
 appsettings.*.local.json
 pasang-tools.cmd
+
+# Catatan lokal (misalnya akun tes); tidak ikut ke Git
+*.local.md

@@ -22,6 +22,36 @@ public class LoginViewModel
     public string? ReturnUrl { get; set; }
 }
 
+public class ForgotPasswordViewModel
+{
+    [Required(ErrorMessage = "Email wajib diisi.")]
+    [EmailAddress(ErrorMessage = "Format email tidak valid.")]
+    [Display(Name = "Email")]
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>Form buat password dari tautan email (undangan akun atau lupa password).</summary>
+public class SetPasswordViewModel
+{
+    [Required]
+    public string Token { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Password wajib diisi.")]
+    [StringLength(128, MinimumLength = 8, ErrorMessage = "Password minimal 8 karakter.")]
+    [DataType(DataType.Password)]
+    [Display(Name = "Password baru")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ulangi password.")]
+    [Compare(nameof(NewPassword), ErrorMessage = "Kedua password tidak sama.")]
+    [DataType(DataType.Password)]
+    [Display(Name = "Ulangi password")]
+    public string ConfirmPassword { get; set; } = string.Empty;
+
+    /// <summary>Data pemilik token untuk sapaan di halaman. Null bila token tidak berlaku.</summary>
+    public TokenInfoDto? Info { get; set; }
+}
+
 public class EmployeeListViewModel
 {
     public PagedResult<EmployeeDto> Result { get; set; } = new([], 1, 20, 0, 0);

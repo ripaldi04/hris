@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using HRIS.BuildingBlocks.Messaging;
 using HRIS.Notification.Api.Data;
 using HRIS.Notification.Api.Services;
@@ -107,5 +107,37 @@ public sealed class NotificationHandlerTests : IDisposable
 
         Assert.Equal(HandleOutcome.Ignored, r.Outcome);
         Assert.Empty(_sender.Sent);
+    }
+
+    [Fact]
+    public async Task Undangan_akun_berisi_tautan_buat_password_dan_nama_di_encode()
+    {
+        var e = new UserInvited(Guid.NewGuid(), "rina@hris.local", "Rina <b>Wulandari</b>", "AbC-123_xyz",
+            new DateTime(2026, 12, 10, 3, 0, 0, DateTimeKind.Utc), "HR Web Tes");
+
+        var r = await _handler.HandleAsync("inv-1", EventNames.UserInvited, Json(e));
+
+        Assert.Equal(HandleOutcome.Sent, r.Outcome);
+        var mail = Assert.Single(_sender.Sent);
+        Assert.Equal("rina@hris.local", mail.To);
+        Assert.Equal("Undangan akun HRIS", mail.Subject);
+        Assert.Contains("http://localhost:8080/Account/SetPassword?token=AbC-123_xyz", mail.Html);
+        Assert.Contains("10 Desember 2026 10.00", mail.Html); // 03.00 UTC = 10.00 WIB (format jam Indonesia)
+        Assert.DoesNotContain("<b>Wulandari</b>", mail.Html);
+    }
+
+    [Fact]
+    public async Task Reset_password_berisi_tautan_dan_tidak_menyimpan_token_di_log()
+    {
+        var e = new PasswordResetRequested(Guid.NewGuid(), "agus@hris.local", "Agus", "token-rahasia-123",
+            new DateTime(2026, 12, 7, 4, 0, 0, DateTimeKind.Utc));
+
+        await _handler.HandleAsync("rst-1", EventNames.PasswordResetRequested, Json(e));
+
+        var mail = Assert.Single(_sender.Sent);
+        Assert.Equal("Reset password HRIS", mail.Subject);
+        Assert.Contains("/Account/SetPassword?token=token-rahasia-123", mail.Html);
+        var log = await _db.Logs.SingleAsync();
+        Assert.DoesNotContain("token-rahasia-123", $"{log.Subject} {log.Recipient} {log.Error}");
     }
 }

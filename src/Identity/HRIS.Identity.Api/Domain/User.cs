@@ -9,6 +9,12 @@ public class User
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Kapan user pertama kali membuat password sendiri. Null berarti akun undangan yang belum diaktifkan
+    /// (belum punya password, jadi belum bisa login).
+    /// </summary>
+    public DateTime? ActivatedAt { get; set; }
+
     // MFA (TOTP). Rahasia disimpan terenkripsi dengan ASP.NET Core Data Protection.
     public bool MfaEnabled { get; set; }
     public string? MfaSecret { get; set; }
@@ -24,6 +30,7 @@ public class User
     public List<UserRole> UserRoles { get; set; } = new();
     public List<RefreshToken> RefreshTokens { get; set; } = new();
     public List<MfaRecoveryCode> RecoveryCodes { get; set; } = new();
+    public List<AccountToken> AccountTokens { get; set; } = new();
 }
 
 /// <summary>Kode cadangan sekali pakai bila HP hilang. Disimpan sebagai hash SHA-256.</summary>

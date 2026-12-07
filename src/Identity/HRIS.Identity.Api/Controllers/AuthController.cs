@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HRIS.Identity.Api.Controllers;
 
-/// <summary>Login, refresh token, logout, dan MFA.</summary>
+/// <summary>Login, refresh token, logout, MFA, aktivasi akun, dan lupa password.</summary>
 [ApiController]
 [Route("auth")]
-public class AuthController(AuthService auth, UserService users, MfaService mfa) : ControllerBase
+public class AuthController(AuthService auth, UserService users, MfaService mfa, AccountService accounts) : ControllerBase
 {
     /// <summary>Login dengan email dan password.</summary>
     /// <remarks>
@@ -61,6 +61,36 @@ public class AuthController(AuthService auth, UserService users, MfaService mfa)
         await auth.LogoutAsync(req.RefreshToken, ct);
         return NoContent();
     }
+
+    /// <summary>Lupa password: mengirim tautan reset ke email bila terdaftar.</summary>
+    /// <remarks>Jawabannya selalu 202, baik email terdaftar maupun tidak, supaya tidak bisa dipakai menebak email.</remarks>
+    [HttpPost("password/forgot")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest req, CancellationToken ct)
+    {
+        await accounts.RequestPasswordResetAsync(req.Email, ct);
+        return Accepted();
+    }
+
+    /// <summary>Memeriksa token dari tautan undangan atau reset password sebelum form password ditampilkan.</summary>
+    [HttpPost("password/check")]
+    [ProducesResponseType<TokenInfoResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CheckToken(TokenCheckRequest req, CancellationToken ct) =>
+        await accounts.CheckTokenAsync(req.Token, ct) is { } info
+            ? Ok(info)
+            : Problem(statusCode: 400, title: InvalidTokenMessage);
+
+    /// <summary>Membuat password dengan token dari email (undangan atau reset). Token hanya bisa dipakai sekali.</summary>
+    [HttpPost("password/set")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetPassword(SetPasswordRequest req, CancellationToken ct) =>
+        await accounts.SetPasswordAsync(req.Token, req.NewPassword, ct)
+            ? NoContent()
+            : Problem(statusCode: 400, title: InvalidTokenMessage);
+
+    private const string InvalidTokenMessage = "Tautan tidak valid, sudah dipakai, atau sudah kedaluwarsa.";
 
     /// <summary>Data user yang sedang login.</summary>
     [Authorize]

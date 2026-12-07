@@ -1,15 +1,18 @@
+using HRIS.BuildingBlocks.Messaging;
 using HRIS.Identity.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace HRIS.Identity.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IHasOutbox
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<MfaRecoveryCode> RecoveryCodes => Set<MfaRecoveryCode>();
+    public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -18,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Email).HasMaxLength(256).IsRequired();
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
+            // Kosong untuk akun undangan yang belum membuat password.
             e.Property(x => x.PasswordHash).IsRequired();
             e.Property(x => x.MfaSecret).HasMaxLength(500);
             e.Property(x => x.MfaPendingSecret).HasMaxLength(500);
@@ -30,6 +34,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.UserId, x.CodeHash }).IsUnique();
             e.HasOne(x => x.User).WithMany(u => u.RecoveryCodes).HasForeignKey(x => x.UserId);
         });
+
+        b.Entity<AccountToken>(e =>
+        {
+            e.ToTable("AccountTokens");
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.Purpose, x.UsedAt });
+            e.HasOne(x => x.User).WithMany(u => u.AccountTokens).HasForeignKey(x => x.UserId);
+        });
+
+        b.AddOutbox();
 
         b.Entity<Role>(e =>
         {

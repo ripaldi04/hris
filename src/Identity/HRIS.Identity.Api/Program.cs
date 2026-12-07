@@ -1,4 +1,5 @@
 using HRIS.BuildingBlocks;
+using HRIS.BuildingBlocks.Messaging;
 using System.Text;
 using HRIS.Identity.Api.Data;
 using HRIS.Identity.Api.Domain;
@@ -26,6 +27,14 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MfaService>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddOptions<AccountTokenOptions>()
+    .Bind(builder.Configuration.GetSection(AccountTokenOptions.Section))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+// Email undangan dan reset password dikirim sebagai event lewat outbox ke Notification service.
+builder.Services.AddOutboxPublisher<AppDbContext>(builder.Configuration);
 
 // Kunci untuk mengenkripsi rahasia MFA. Di Docker disimpan di volume, supaya tidak hilang saat container dibuat ulang.
 var dataProtection = builder.Services.AddDataProtection().SetApplicationName("hris-identity");
@@ -53,7 +62,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Identity API", "Login JWT, refresh token, verifikasi dua langkah (MFA), serta manajemen user dan role."));
+builder.Services.AddOpenApi(o => o.UseHrisDefaults("HRIS Identity API", "Login JWT, refresh token, verifikasi dua langkah (MFA), undangan akun, lupa password, serta manajemen user dan role."));
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();

@@ -116,7 +116,77 @@ public class AccountController(IdentityClient identity, ILogger<AccountControlle
     }
 
     [AllowAnonymous]
+    [HttpGet]
+    public IActionResult ForgotPassword() => View(new ForgotPasswordViewModel());
+
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+            return View(model);
+
+        try
+        {
+            await identity.ForgotPasswordAsync(model.Email, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            log.LogError(ex, "Identity API tidak bisa dihubungi.");
+            ModelState.AddModelError(string.Empty, "Layanan sedang tidak tersedia. Coba lagi sebentar.");
+            return View(model);
+        }
+
+        // Pesannya sama untuk email terdaftar maupun tidak, supaya halaman ini tidak bisa dipakai menebak email.
+        ViewData["Sent"] = true;
+        return View(model);
+    }
+
+    /// <summary>Halaman dari tautan email: undangan akun baru atau lupa password.</summary>
+    [AllowAnonymous]
+    [HttpGet]
+    public async Task<IActionResult> SetPassword(string? token, CancellationToken ct)
+    {
+        NoReferrer();
+        var model = new SetPasswordViewModel { Token = token ?? string.Empty };
+        if (!string.IsNullOrWhiteSpace(token))
+            model.Info = (await identity.CheckTokenAsync(token, ct)).Value;
+        return View(model);
+    }
+
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetPassword(SetPasswordViewModel model, CancellationToken ct)
+    {
+        NoReferrer();
+        model.Info = string.IsNullOrWhiteSpace(model.Token) ? null : (await identity.CheckTokenAsync(model.Token, ct)).Value;
+        if (model.Info is null || !ModelState.IsValid)
+            return View(model);
+
+        var result = await identity.SetPasswordAsync(model.Token, model.NewPassword, ct);
+        if (!result.Ok)
+        {
+            ModelState.AddModelError(string.Empty, result.Error ?? "Password gagal disimpan.");
+            return View(model);
+        }
+
+        // Kalau sedang login dengan akun lain di browser ini, keluar dulu supaya tidak tertukar.
+        if (User.Identity?.IsAuthenticated == true)
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        TempData["Success"] = model.Info.IsInvitation
+            ? "Akun Anda sudah aktif. Silakan masuk dengan password yang baru dibuat."
+            : "Password sudah diganti. Silakan masuk dengan password baru.";
+        return RedirectToAction(nameof(Login));
+    }
+
+    [AllowAnonymous]
     public IActionResult AccessDenied() => View();
+
+    /// <summary>Alamat halaman berisi token; jangan ikut terkirim sebagai Referer ke situs lain.</summary>
+    private void NoReferrer() => Response.Headers["Referrer-Policy"] = "no-referrer";
 
     private string SafeReturnUrl(string? returnUrl) =>
         !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : "/";

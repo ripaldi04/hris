@@ -1,6 +1,7 @@
 @using HRIS.Web.Infrastructure
 @{
-    var signedIn = User.Identity?.IsAuthenticated == true;
+    // Halaman akun publik (buat password, lupa password) selalu memakai tampilan login, walau browser sedang login.
+    var signedIn = User.Identity?.IsAuthenticated == true && ViewData["AuthPage"] is not true;
     var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.HR);
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
