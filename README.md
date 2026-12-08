@@ -1,18 +1,8 @@
 # HRIS .NET Microservices
 
-Human Resource Information System yang dibangun dengan **ASP.NET Core MVC** dan arsitektur **microservices** di **.NET 10**.
-HR mengelola karyawan, absensi, cuti, dan penggajian dari satu aplikasi web, sementara setiap domain berjalan sebagai service terpisah dengan database sendiri.
+Sistem HR untuk karyawan, absensi, cuti, dan penggajian, dibangun dengan ASP.NET Core MVC dan microservices di .NET 10.
 
 ![Dashboard HRIS](docs/images/dashboard.png)
-
-## Sorotan
-
-- **6 microservice + 1 Web MVC:** Identity, Employee, Attendance, Payroll, Notification, dan Audit, masing-masing dengan database SQL Server sendiri.
-- **Komunikasi sinkron dan asinkron:** REST antar-service untuk data yang dibutuhkan saat itu juga, dan event RabbitMQ dengan **outbox pattern** untuk notifikasi dan audit log.
-- **Keamanan:** JWT dengan refresh token rotation, role-based access control, dan **MFA TOTP** dengan kode cadangan.
-- **API Gateway Nginx** sebagai satu pintu masuk untuk Web dan semua API.
-- **Kualitas:** 126 unit dan integration test, dokumentasi **OpenAPI + Scalar**, dan pipeline **GitLab CI** (build, test, docker).
-- **Siap dijalankan:** seluruh sistem berjalan dengan satu perintah `docker compose up`.
 
 ## Arsitektur
 
@@ -40,67 +30,21 @@ flowchart TB
     notif --> mail[SMTP / Mailpit]
 ```
 
-- **Gateway** meneruskan `/` ke Web MVC dan `/api/<service>/` ke service yang sesuai, serta membuang header internal dari request luar.
-- **Web MVC** tidak punya database. Semua data diambil dari API dengan access token milik user yang login.
-- **Sinkron (REST):** Attendance mengambil data karyawan dari Employee; Payroll mengambil data karyawan dan rekap absensi dari Employee dan Attendance.
-- **Asinkron (RabbitMQ):** event ditulis ke tabel outbox dalam transaksi yang sama dengan perubahan data, lalu dikirim ke exchange `hris.events`. Notification mengirim email dan Audit menyimpan log aktivitas.
-
 ## Tech stack
 
-| Bagian | Teknologi |
-|---|---|
-| Backend | C#, ASP.NET Core Web API (.NET 10), Entity Framework Core |
-| Frontend | ASP.NET Core MVC, Razor View, Bootstrap, jQuery |
-| Database | SQL Server 2022 (database terpisah per service) |
-| Messaging | RabbitMQ 4 (topic exchange, dead-letter queue) |
-| Keamanan | JWT, refresh token rotation, RBAC, MFA TOTP (RFC 6238), ASP.NET Core Data Protection |
-| Gateway | Nginx |
-| Dokumentasi API | OpenAPI + Scalar |
-| Test | xUnit, `WebApplicationFactory` untuk integration test |
-| DevOps | Docker, Docker Compose, GitLab CI |
+- **Backend:** C#, ASP.NET Core (.NET 10), Entity Framework Core
+- **Frontend:** ASP.NET Core MVC, Razor, Bootstrap, jQuery
+- **Data & messaging:** SQL Server, RabbitMQ
+- **Keamanan:** JWT, refresh token rotation, RBAC, MFA TOTP
+- **Infrastruktur:** Nginx, Docker Compose, GitLab CI
+- **Kualitas:** xUnit (126 test), OpenAPI + Scalar
 
 ## Keputusan teknis
 
-| Masalah | Keputusan |
-|---|---|
-| Event bisa hilang bila RabbitMQ mati di tengah request | **Outbox pattern:** event disimpan bersama perubahan data dalam satu `SaveChanges`, lalu dikirim background service dengan publisher confirm. |
-| Email bisa terkirim dua kali saat pesan diulang | Consumer **idempotent:** setiap pesan punya MessageId, dan pesan yang sudah tercatat terkirim dilewati. Gagal 5 kali dipindah ke dead-letter queue. |
-| Refresh token yang bocor bisa dipakai terus | **Refresh token rotation:** token disimpan sebagai hash dan diganti setiap dipakai. Token lama yang dipakai ulang mencabut semua sesi user. |
-| Akun bisa diambil alih hanya dengan password | **MFA TOTP** dengan token MFA berumur 5 menit, kunci 5 menit setelah 5 kode salah, rahasia dienkripsi, dan 8 kode cadangan berbentuk hash. |
-| Audit log bisa dimanipulasi | Log **append-only:** DbContext menolak update dan delete, API hanya untuk membaca, dan rahasia tidak pernah ikut dicatat. |
-| Query rekap dan penggajian lambat saat data bertambah | Index per pola query dan proyeksi langsung ke DTO. Lihat [docs/optimasi-query.md](docs/optimasi-query.md). |
-| Slip gaji berubah setelah data karyawan diubah | Angka slip **disalin saat dihitung**, dan periode yang sudah final dikunci. |
-
-## Struktur proyek
-
-```
-HRIS.sln
-├── src/
-│   ├── BuildingBlocks/   # kode bersama: kontrak event, outbox, RabbitMQ, audit, OpenAPI
-│   ├── Identity/         # login, JWT, refresh token, user dan role, MFA
-│   ├── Employee/         # karyawan, departemen, jabatan
-│   ├── Attendance/       # absensi masuk/pulang, cuti dan persetujuan
-│   ├── Payroll/          # data gaji, penggajian bulanan, slip gaji
-│   ├── Notification/     # consumer RabbitMQ, email HTML lewat SMTP
-│   ├── Audit/            # consumer RabbitMQ, log aktivitas append-only
-│   └── Web/              # ASP.NET Core MVC (Razor + Bootstrap)
-├── tests/                # unit dan integration test per service
-├── gateway/nginx.conf    # API gateway
-├── docs/                 # aturan branching dan optimasi query
-├── docker-compose.yml
-└── .gitlab-ci.yml
-```
-
-Setiap service API memakai susunan yang sama:
-
-```
-HRIS.<Service>.Api/
-├── Controllers/   # endpoint HTTP, validasi input, otorisasi role
-├── Services/      # logika bisnis
-├── Domain/        # entity dan aturan domain
-├── Data/          # DbContext EF Core dan migration
-└── Contracts/     # DTO request dan response
-```
+- **Outbox pattern** supaya event tidak hilang saat RabbitMQ mati.
+- **Consumer idempotent** dan dead-letter queue supaya email tidak terkirim dua kali.
+- **Refresh token rotation:** token lama yang dipakai ulang mencabut semua sesi.
+- **Audit log append-only:** catatan tidak bisa diubah atau dihapus.
 
 ## Menjalankan
 
