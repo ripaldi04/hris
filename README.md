@@ -17,34 +17,27 @@ HR mengelola karyawan, absensi, cuti, dan penggajian dari satu aplikasi web, sem
 ## Arsitektur
 
 ```mermaid
-flowchart LR
-    user([Browser])
-    gw[Nginx Gateway<br/>:8080]
-    web[Web MVC<br/>Razor + Bootstrap]
+flowchart TB
+    user([Browser]) --> gw[Nginx Gateway :8080]
+    gw -->|"/"| web[Web MVC<br/>Razor + Bootstrap]
+    gw -->|"/api/*"| core
+    web -->|REST + JWT| core
 
-    subgraph services[Microservices]
-        id[Identity]
-        emp[Employee]
-        att[Attendance]
-        pay[Payroll]
-        notif[Notification]
-        audit[Audit]
+    subgraph core[Service API]
+        direction LR
+        id[Identity] ~~~ emp[Employee] ~~~ att[Attendance] ~~~ pay[Payroll]
     end
 
-    mq[(RabbitMQ<br/>exchange hris.events)]
-    db[(SQL Server<br/>1 database per service)]
-    mail[SMTP / Mailpit]
+    core --> db[(SQL Server<br/>database per service)]
+    core -.->|event lewat outbox| mq[(RabbitMQ<br/>hris.events)]
 
-    user --> gw
-    gw -->|/| web
-    gw -->|/api/*| services
-    web -->|REST + JWT| id & emp & att & pay
-    att -->|REST| emp
-    pay -->|REST| emp & att
-    att & pay & emp & id -.->|outbox event| mq
-    mq -.-> notif & audit
-    notif --> mail
-    services --- db
+    subgraph consumers[Consumer]
+        direction LR
+        notif[Notification] ~~~ audit[Audit]
+    end
+
+    mq -.-> consumers
+    notif --> mail[SMTP / Mailpit]
 ```
 
 - **Gateway** meneruskan `/` ke Web MVC dan `/api/<service>/` ke service yang sesuai, serta membuang header internal dari request luar.
