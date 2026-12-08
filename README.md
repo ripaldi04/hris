@@ -46,47 +46,46 @@ flowchart TB
 - **Refresh token rotation:** token lama yang dipakai ulang mencabut semua sesi.
 - **Audit log append-only:** catatan tidak bisa diubah atau dihapus.
 
-## Menjalankan
+## Lingkungan
 
-Kebutuhan: Docker dan Docker Compose. .NET 10 SDK hanya diperlukan untuk menjalankan test atau membuat migration.
+Seluruh sistem didefinisikan di `docker-compose.yml` dan dijalankan dengan `docker compose up -d`. Migration database berjalan otomatis saat setiap service start.
 
-```
-git clone https://github.com/ripaldi04/hris.git
-cd hris
-cp .env.example .env      # lalu ganti password di dalamnya
-docker compose up -d
-docker compose ps
-```
+### Layanan
 
-Tunggu sampai semua container berstatus `healthy` (SQL Server butuh sekitar 30 detik). Migration berjalan otomatis saat service start.
+| Layanan | Lewat gateway | Port langsung | Autentikasi |
+|---|---|---|---|
+| Web MVC | http://localhost:8080 | - | akun Identity |
+| Identity API | `/api/identity/` | 5101 | publik (login) / JWT |
+| Employee API | `/api/employee/` | 5103 | JWT |
+| Attendance API | `/api/attendance/` | 5105 | JWT |
+| Payroll API | `/api/payroll/` | 5107 | JWT |
+| Notification API | `/api/notification/` | 5109 | JWT Admin/HR |
+| Audit API | `/api/audit/` | 5111 | JWT Admin (semua log) / HR (per karyawan) |
+| Health check gateway | `/health` | - | - |
+| SQL Server | - | 1433 | `sa` / `MSSQL_SA_PASSWORD` |
+| RabbitMQ | - | 5672, UI 15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` |
+| Mailpit (SMTP development) | - | UI 8025 | - |
 
-| Layanan      | Alamat                        | Login                                    |
-|--------------|-------------------------------|------------------------------------------|
-| SQL Server   | `localhost,1433`              | `sa` / `MSSQL_SA_PASSWORD`               |
-| RabbitMQ     | `localhost:5672`              | `RABBITMQ_USER` / `RABBITMQ_PASSWORD`    |
-| RabbitMQ UI  | http://localhost:15672        | sama dengan RabbitMQ                     |
-| **Aplikasi web** | **http://localhost:8080** | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
-| Gateway      | http://localhost:8080/health  | -                                        |
-| Identity API | http://localhost:8080/api/identity/ | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
-| Employee API | http://localhost:8080/api/employee/ | token JWT dari Identity API |
-| Attendance API | http://localhost:8080/api/attendance/ | token JWT dari Identity API |
-| Payroll API  | http://localhost:8080/api/payroll/ | token JWT dari Identity API |
-| Notification API | http://localhost:8080/api/notification/ | token JWT Admin/HR |
-| Audit API    | http://localhost:8080/api/audit/ | token JWT Admin (semua log) / HR (per karyawan) |
-| Mailpit (email masuk) | http://localhost:8025 | - |
+### Konfigurasi
 
-> Di Windows dengan Docker di WSL, jalankan perintah docker lewat `wsl docker ...` dan biarkan satu terminal WSL tetap terbuka, karena container ikut mati saat WSL berhenti.
+Nilai rahasia dibaca dari `.env`; templatenya ada di `.env.example`.
 
-Mematikan container:
+| Variabel | Fungsi |
+|---|---|
+| `MSSQL_SA_PASSWORD` | password `sa` SQL Server |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | akun RabbitMQ |
+| `JWT_KEY` | kunci tanda tangan JWT, dipakai bersama oleh semua service |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | akun Admin pertama, dibuat saat database Identity masih kosong |
+| `*_PORT` | port yang dipublikasikan ke host |
 
-```
-docker compose down      # data tetap tersimpan di volume
-docker compose down -v   # hapus data juga
-```
+### Volume
 
-Setelah mengubah kode service, build ulang image-nya: `docker compose up -d --build`.
-Setelah mengubah `gateway/nginx.conf`, muat ulang Nginx: `docker compose restart gateway`.
-Bila WSL hang saat build (memori VM kecil, misalnya 4 GB), build satu per satu: `docker compose build payroll-api`, lalu service berikutnya.
+| Volume | Isi |
+|---|---|
+| `sqlserver-data` | data SQL Server |
+| `rabbitmq-data` | data RabbitMQ |
+| `identity-keys` | kunci Data Protection untuk rahasia MFA |
+| `web-keys` | kunci enkripsi cookie login Web |
 
 ## Referensi per service
 
@@ -124,7 +123,7 @@ Verifikasi dua langkah (MFA):
 - TOTP standar RFC 6238 (6 angka, 30 detik), cocok dengan Google Authenticator, Microsoft Authenticator, Authy, dan sejenisnya.
 - Bila MFA aktif, `POST /auth/login` membalas **202** berisi `mfaToken` (berlaku 5 menit, audience khusus sehingga tidak bisa dipakai memanggil API). Token akses baru didapat dari `POST /auth/mfa/verify`.
 - Setiap kode hanya bisa dipakai sekali. Setelah 5 kode salah, verifikasi dikunci 5 menit (429).
-- Rahasia TOTP disimpan terenkripsi (ASP.NET Core Data Protection). Kuncinya ada di volume `identity-keys`, jadi jangan hapus volume itu selama ada user yang memakai MFA.
+- Rahasia TOTP disimpan terenkripsi (ASP.NET Core Data Protection). Kuncinya disimpan di volume `identity-keys`; tanpa volume itu, rahasia MFA yang tersimpan tidak bisa dibaca lagi.
 - 8 kode cadangan (format `XXXXX-XXXXX`) disimpan sebagai hash, masing-masing sekali pakai.
 
 ### Employee service
@@ -179,7 +178,7 @@ Catatan desain:
 - Pengajuan yang bertumpuk dengan pengajuan lain (menunggu atau disetujui) ditolak. Saldo dicek ulang saat disetujui.
 - Peninjau tidak boleh menyetujui pengajuannya sendiri.
 - Penolakan karena aturan bisnis dikembalikan sebagai 400 atau 409, bukan 403. 403 hanya untuk role yang tidak cukup.
-- Saat cuti disetujui atau ditolak, event `attendance.leave.reviewed` dikirim lewat outbox (lihat bagian RabbitMQ).
+- Saat cuti disetujui atau ditolak, event `attendance.leave.reviewed` dikirim lewat outbox (bagian [RabbitMQ dan Notification service](#rabbitmq-dan-notification-service)).
 
 ### Payroll service
 
@@ -217,7 +216,7 @@ Event dikirim ke exchange topic `hris.events`. Kontraknya di `src/BuildingBlocks
 
 Alur dan jaminannya:
 - **Outbox.** Service tidak mengirim ke RabbitMQ di tengah request. Event ditulis ke tabel `OutboxMessages` dalam `SaveChanges` yang sama dengan perubahan datanya, lalu dikirim oleh background service setiap 5 detik dengan publisher confirm. Jadi kalau RabbitMQ mati, event tidak hilang; terkirim setelah RabbitMQ hidup lagi.
-- **Consumer.** Notification service (`src/Notification/HRIS.Notification.Api`) membaca antrean `notification.email`, membuat email HTML, dan mengirim lewat SMTP. Saat development SMTP-nya Mailpit; buka http://localhost:8025 untuk melihat email.
+- **Consumer.** Notification service (`src/Notification/HRIS.Notification.Api`) membaca antrean `notification.email`, membuat email HTML, dan mengirim lewat SMTP. Di lingkungan development, SMTP diarahkan ke Mailpit (http://localhost:8025).
 - **Tidak dobel.** Setiap pesan punya MessageId (= id outbox). Pesan yang sudah tercatat terkirim di tabel `NotificationLogs` tidak dikirim lagi.
 - **Gagal kirim.** Pesan dikembalikan ke antrean dan dicoba lagi, maksimal 5 kali, lalu dipindah ke antrean `notification.email.dead`.
 - `GET /api/notification/notifications` (Admin/HR) menampilkan riwayat email.
@@ -266,13 +265,7 @@ Cara kerja login:
 
 ### Dokumentasi API (OpenAPI + Scalar)
 
-Saat `ASPNETCORE_ENVIRONMENT=Development` (bawaan docker compose), setiap service punya:
-- dokumen OpenAPI di `/openapi/v1.json`
-- halaman Scalar di `/scalar` untuk membaca dan mencoba endpoint
-
-Buka langsung lewat port service, misalnya http://localhost:5101/scalar (Identity), :5103 (Employee), :5105 (Attendance), :5107 (Payroll), :5109 (Notification), :5111 (Audit).
-Untuk endpoint yang butuh login: ambil `accessToken` dari `POST /auth/login` di Identity, lalu isi di bagian Authentication (Bearer).
-Deskripsi endpoint diambil dari komentar XML di controller.
+Di environment `Development`, setiap service menyediakan dokumen OpenAPI di `/openapi/v1.json` dan antarmuka Scalar di `/scalar` pada port langsungnya (tabel [Layanan](#layanan)). Deskripsi endpoint diambil dari komentar XML di controller. Endpoint yang dilindungi memakai skema Bearer dengan access token dari `POST /auth/login`.
 
 ### Test
 
@@ -287,20 +280,20 @@ Deskripsi endpoint diambil dari komentar XML di controller.
 2. **test**: semua test, hasilnya tampil di tab Tests pada Merge Request (JUnit) beserta cakupan kode (Cobertura).
 3. **docker**: build image setiap service. Di `main`/`develop`/tag, image di-push ke GitLab Container Registry (`$CI_REGISTRY_IMAGE/<service>`).
 
-Runner butuh executor Docker dengan mode privileged untuk job docker (docker-in-docker). Shared runner gitlab.com sudah memenuhi.
+Job docker memerlukan runner dengan executor Docker mode privileged (docker-in-docker).
 
 ### Optimasi query
 
-Lihat `docs/optimasi-query.md`: pola query yang dipakai, daftar index per service, dan perubahan di Fase 5.
+Pola query dan daftar index per service didokumentasikan di [docs/optimasi-query.md](docs/optimasi-query.md).
 
 ### Perintah pengembangan
 
-```
-dotnet test                                    # unit dan integration test
-dotnet tool restore                            # pasang dotnet-ef lokal
-dotnet ef migrations add NamaMigration --project src/<Service>/HRIS.<Service>.Api --output-dir Data/Migrations
-```
+| Perintah | Fungsi |
+|---|---|
+| `dotnet test` | menjalankan unit dan integration test |
+| `dotnet tool restore` | memasang `dotnet-ef` sebagai tool lokal |
+| `dotnet ef migrations add <Nama> --project src/<Service>/HRIS.<Service>.Api --output-dir Data/Migrations` | membuat migration baru |
 
 ## Alur kerja Git
 
-Pengembangan memakai branch `feature/*` yang digabung lewat Merge Request ke `develop`, lalu ke `main`. Aturannya ada di [docs/branching.md](docs/branching.md).
+`main` berisi versi stabil, `develop` tempat integrasi, dan setiap fitur dikembangkan di branch `feature/*` yang digabung ke `develop` lewat Merge Request. Format commit dan isi Merge Request didokumentasikan di [docs/branching.md](docs/branching.md).
