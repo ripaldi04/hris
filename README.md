@@ -2,7 +2,7 @@
 
 Sistem HR untuk karyawan, absensi, cuti, dan penggajian, dibangun dengan ASP.NET Core MVC dan microservices di .NET 10.
 
-![Dashboard HRIS](docs/images/dashboard.png)
+![Dashboard HRIS](docs/images/dashboard-v2.png)
 
 ## Arsitektur
 
