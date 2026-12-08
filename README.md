@@ -1,53 +1,127 @@
-# HRIS .NET
+# HRIS .NET Microservices
 
-Project portofolio HRIS: ASP.NET Core MVC + microservices (.NET 10), SQL Server, Nginx, RabbitMQ, Docker.
+Human Resource Information System yang dibangun dengan **ASP.NET Core MVC** dan arsitektur **microservices** di **.NET 10**.
+HR mengelola karyawan, absensi, cuti, dan penggajian dari satu aplikasi web, sementara setiap domain berjalan sebagai service terpisah dengan database sendiri.
 
-Repo: https://gitlab.com/ceritech-group/hris
+![Dashboard HRIS](docs/images/dashboard.png)
 
-## Status
-- Fase 1 selesai: infrastruktur Docker dan Identity service (login JWT, refresh token, user dan role).
-- Fase 2 selesai: Employee service (karyawan, departemen, jabatan) dan halaman Web MVC.
-- Fase 3 selesai: Attendance service (absensi masuk/pulang, pengajuan dan persetujuan cuti) beserta halamannya di Web MVC.
-- Fase 4 selesai: Payroll service (data gaji, penggajian bulanan, slip gaji) dan Notification service (email dari event RabbitMQ).
-- Fase 5 selesai: verifikasi dua langkah (MFA TOTP), integration test lewat HTTP, dokumentasi OpenAPI + Scalar, optimasi query dan index, GitLab CI.
+## Sorotan
 
-## Struktur
-- `src/`     : Web MVC dan service (Identity, Employee, Attendance, Payroll, Notification, Audit), serta `BuildingBlocks` (kontrak event, outbox, RabbitMQ)
-- `tests/`   : unit dan integration test
-- `gateway/` : konfigurasi Nginx
-- `docs/`    : dokumentasi
+- **6 microservice + 1 Web MVC:** Identity, Employee, Attendance, Payroll, Notification, dan Audit, masing-masing dengan database SQL Server sendiri.
+- **Komunikasi sinkron dan asinkron:** REST antar-service untuk data yang dibutuhkan saat itu juga, dan event RabbitMQ dengan **outbox pattern** untuk notifikasi dan audit log.
+- **Keamanan:** JWT dengan refresh token rotation, role-based access control, dan **MFA TOTP** dengan kode cadangan.
+- **API Gateway Nginx** sebagai satu pintu masuk untuk Web dan semua API.
+- **Kualitas:** 126 unit dan integration test, dokumentasi **OpenAPI + Scalar**, dan pipeline **GitLab CI** (build, test, docker).
+- **Siap dijalankan:** seluruh sistem berjalan dengan satu perintah `docker compose up`.
 
-## Clone
+## Arsitektur
+
+```mermaid
+flowchart LR
+    user([Browser])
+    gw[Nginx Gateway<br/>:8080]
+    web[Web MVC<br/>Razor + Bootstrap]
+
+    subgraph services[Microservices]
+        id[Identity]
+        emp[Employee]
+        att[Attendance]
+        pay[Payroll]
+        notif[Notification]
+        audit[Audit]
+    end
+
+    mq[(RabbitMQ<br/>exchange hris.events)]
+    db[(SQL Server<br/>1 database per service)]
+    mail[SMTP / Mailpit]
+
+    user --> gw
+    gw -->|/| web
+    gw -->|/api/*| services
+    web -->|REST + JWT| id & emp & att & pay
+    att -->|REST| emp
+    pay -->|REST| emp & att
+    att & pay & emp & id -.->|outbox event| mq
+    mq -.-> notif & audit
+    notif --> mail
+    services --- db
+```
+
+- **Gateway** meneruskan `/` ke Web MVC dan `/api/<service>/` ke service yang sesuai, serta membuang header internal dari request luar.
+- **Web MVC** tidak punya database. Semua data diambil dari API dengan access token milik user yang login.
+- **Sinkron (REST):** Attendance mengambil data karyawan dari Employee; Payroll mengambil data karyawan dan rekap absensi dari Employee dan Attendance.
+- **Asinkron (RabbitMQ):** event ditulis ke tabel outbox dalam transaksi yang sama dengan perubahan data, lalu dikirim ke exchange `hris.events`. Notification mengirim email dan Audit menyimpan log aktivitas.
+
+## Tech stack
+
+| Bagian | Teknologi |
+|---|---|
+| Backend | C#, ASP.NET Core Web API (.NET 10), Entity Framework Core |
+| Frontend | ASP.NET Core MVC, Razor View, Bootstrap, jQuery |
+| Database | SQL Server 2022 (database terpisah per service) |
+| Messaging | RabbitMQ 4 (topic exchange, dead-letter queue) |
+| Keamanan | JWT, refresh token rotation, RBAC, MFA TOTP (RFC 6238), ASP.NET Core Data Protection |
+| Gateway | Nginx |
+| Dokumentasi API | OpenAPI + Scalar |
+| Test | xUnit, `WebApplicationFactory` untuk integration test |
+| DevOps | Docker, Docker Compose, GitLab CI |
+
+## Keputusan teknis
+
+| Masalah | Keputusan |
+|---|---|
+| Event bisa hilang bila RabbitMQ mati di tengah request | **Outbox pattern:** event disimpan bersama perubahan data dalam satu `SaveChanges`, lalu dikirim background service dengan publisher confirm. |
+| Email bisa terkirim dua kali saat pesan diulang | Consumer **idempotent:** setiap pesan punya MessageId, dan pesan yang sudah tercatat terkirim dilewati. Gagal 5 kali dipindah ke dead-letter queue. |
+| Refresh token yang bocor bisa dipakai terus | **Refresh token rotation:** token disimpan sebagai hash dan diganti setiap dipakai. Token lama yang dipakai ulang mencabut semua sesi user. |
+| Akun bisa diambil alih hanya dengan password | **MFA TOTP** dengan token MFA berumur 5 menit, kunci 5 menit setelah 5 kode salah, rahasia dienkripsi, dan 8 kode cadangan berbentuk hash. |
+| Audit log bisa dimanipulasi | Log **append-only:** DbContext menolak update dan delete, API hanya untuk membaca, dan rahasia tidak pernah ikut dicatat. |
+| Query rekap dan penggajian lambat saat data bertambah | Index per pola query dan proyeksi langsung ke DTO. Lihat [docs/optimasi-query.md](docs/optimasi-query.md). |
+| Slip gaji berubah setelah data karyawan diubah | Angka slip **disalin saat dihitung**, dan periode yang sudah final dikunci. |
+
+## Struktur proyek
 
 ```
-git clone https://gitlab.com/ceritech-group/hris.git
+HRIS.sln
+├── src/
+│   ├── BuildingBlocks/   # kode bersama: kontrak event, outbox, RabbitMQ, audit, OpenAPI
+│   ├── Identity/         # login, JWT, refresh token, user dan role, MFA
+│   ├── Employee/         # karyawan, departemen, jabatan
+│   ├── Attendance/       # absensi masuk/pulang, cuti dan persetujuan
+│   ├── Payroll/          # data gaji, penggajian bulanan, slip gaji
+│   ├── Notification/     # consumer RabbitMQ, email HTML lewat SMTP
+│   ├── Audit/            # consumer RabbitMQ, log aktivitas append-only
+│   └── Web/              # ASP.NET Core MVC (Razor + Bootstrap)
+├── tests/                # unit dan integration test per service
+├── gateway/nginx.conf    # API gateway
+├── docs/                 # aturan branching dan optimasi query
+├── docker-compose.yml
+└── .gitlab-ci.yml
+```
+
+Setiap service API memakai susunan yang sama:
+
+```
+HRIS.<Service>.Api/
+├── Controllers/   # endpoint HTTP, validasi input, otorisasi role
+├── Services/      # logika bisnis
+├── Domain/        # entity dan aturan domain
+├── Data/          # DbContext EF Core dan migration
+└── Contracts/     # DTO request dan response
+```
+
+## Menjalankan
+
+Kebutuhan: Docker dan Docker Compose. .NET 10 SDK hanya diperlukan untuk menjalankan test atau membuat migration.
+
+```
+git clone https://github.com/ripaldi04/hris.git
 cd hris
-git switch develop
+cp .env.example .env      # lalu ganti password di dalamnya
+docker compose up -d
+docker compose ps
 ```
 
-Aturan branch: lihat `docs/branching.md`.
-
-## Menjalankan infrastruktur
-
-Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
-
-> WSL mati sendiri beberapa detik setelah tidak ada terminal WSL yang terbuka, dan semua container ikut mati.
-> Selama development, biarkan satu terminal Ubuntu (WSL) tetap terbuka.
-
-1. Salin `.env.example` menjadi `.env`, lalu ganti password-nya.
-
-   ```
-   copy .env.example .env
-   ```
-
-2. Jalankan container:
-
-   ```
-   wsl docker compose up -d
-   wsl docker compose ps
-   ```
-
-   Tunggu sampai semua container berstatus `healthy` (SQL Server butuh sekitar 30 detik).
+Tunggu sampai semua container berstatus `healthy` (SQL Server butuh sekitar 30 detik). Migration berjalan otomatis saat service start.
 
 | Layanan      | Alamat                        | Login                                    |
 |--------------|-------------------------------|------------------------------------------|
@@ -64,18 +138,24 @@ Docker berjalan di WSL, jadi perintah docker dipanggil lewat `wsl`.
 | Audit API    | http://localhost:8080/api/audit/ | token JWT Admin (semua log) / HR (per karyawan) |
 | Mailpit (email masuk) | http://localhost:8025 | - |
 
-3. Mematikan container:
+> Di Windows dengan Docker di WSL, jalankan perintah docker lewat `wsl docker ...` dan biarkan satu terminal WSL tetap terbuka, karena container ikut mati saat WSL berhenti.
 
-   ```
-   wsl docker compose down      # data tetap tersimpan di volume
-   wsl docker compose down -v   # hapus data juga
-   ```
+Mematikan container:
 
-   Setelah mengubah kode service, build ulang image-nya: `wsl docker compose up -d --build`.
-   Setelah mengubah `gateway/nginx.conf`, muat ulang Nginx: `wsl docker compose restart gateway`.
-   Bila WSL hang saat build (memori VM kecil, misalnya 4 GB), build satu per satu: `wsl docker compose build payroll-api`, lalu service berikutnya.
+```
+docker compose down      # data tetap tersimpan di volume
+docker compose down -v   # hapus data juga
+```
 
-## Identity service
+Setelah mengubah kode service, build ulang image-nya: `docker compose up -d --build`.
+Setelah mengubah `gateway/nginx.conf`, muat ulang Nginx: `docker compose restart gateway`.
+Bila WSL hang saat build (memori VM kecil, misalnya 4 GB), build satu per satu: `docker compose build payroll-api`, lalu service berikutnya.
+
+## Referensi per service
+
+Detail endpoint, aturan bisnis, dan catatan desain setiap bagian.
+
+### Identity service
 
 Web API berbasis controller di `src/Identity/HRIS.Identity.Api`. Lewat gateway, semua endpoint diawali `/api/identity`.
 
@@ -110,7 +190,7 @@ Verifikasi dua langkah (MFA):
 - Rahasia TOTP disimpan terenkripsi (ASP.NET Core Data Protection). Kuncinya ada di volume `identity-keys`, jadi jangan hapus volume itu selama ada user yang memakai MFA.
 - 8 kode cadangan (format `XXXXX-XXXXX`) disimpan sebagai hash, masing-masing sekali pakai.
 
-## Employee service
+### Employee service
 
 Web API berbasis controller di `src/Employee/HRIS.Employee.Api`, database `HRIS_Employee`. Lewat gateway, semua endpoint diawali `/api/employee`.
 Service ini tidak membuat token; ia memvalidasi JWT dari Identity service dengan `JWT_KEY` yang sama.
@@ -136,7 +216,7 @@ Catatan desain:
 - Jabatan milik satu departemen; karyawan harus memakai jabatan dari departemennya sendiri.
 - Saat database masih kosong, contoh departemen HR, IT, FIN beserta jabatannya dibuat otomatis.
 
-## Attendance service
+### Attendance service
 
 Web API berbasis controller di `src/Attendance/HRIS.Attendance.Api`, database `HRIS_Attendance`. Lewat gateway, semua endpoint diawali `/api/attendance`.
 Data karyawan (nomor, nama, departemen) diambil dari `GET /employees/me` di Employee API dengan token user yang sama, lalu disimpan sebagai salinan di setiap catatan.
@@ -156,7 +236,7 @@ Data karyawan (nomor, nama, departemen) diambil dari `GET /employees/me` di Empl
 | POST   | `/leaves/{id}/approve`, `/reject` | Admin, HR | body `{ "note": "..." }`                     |
 
 Catatan desain:
-- Zona waktu `Asia/Jakarta` (WIB), hari kerja SeninÃ¢â‚¬â€œJumat, jam kerja 08:00Ã¢â‚¬â€œ17:00. Terlambat bila masuk lewat 08:15; menit terlambat dihitung dari 08:00. Semua bisa diubah di bagian `Attendance` pada `appsettings.json`.
+- Zona waktu `Asia/Jakarta` (WIB), hari kerja Senin–Jumat, jam kerja 08:00–17:00. Terlambat bila masuk lewat 08:15; menit terlambat dihitung dari 08:00. Semua bisa diubah di bagian `Attendance` pada `appsettings.json`.
 - Absen hanya bisa bila akun sudah dihubungkan ke data karyawan yang aktif, sekali sehari, di hari kerja, dan bukan di hari cuti yang disetujui.
 - Cuti tahunan 12 hari per tahun. Yang dihitung hanya hari kerja; satu pengajuan paling banyak 30 hari kerja dan tidak boleh melewati pergantian tahun.
 - Pengajuan yang bertumpuk dengan pengajuan lain (menunggu atau disetujui) ditolak. Saldo dicek ulang saat disetujui.
@@ -164,7 +244,7 @@ Catatan desain:
 - Penolakan karena aturan bisnis dikembalikan sebagai 400 atau 409, bukan 403. 403 hanya untuk role yang tidak cukup.
 - Saat cuti disetujui atau ditolak, event `attendance.leave.reviewed` dikirim lewat outbox (lihat bagian RabbitMQ).
 
-## Payroll service
+### Payroll service
 
 Web API berbasis controller di `src/Payroll/HRIS.Payroll.Api`, database `HRIS_Payroll`. Lewat gateway, semua endpoint diawali `/api/payroll`.
 Data karyawan diambil dari Employee API dan rekap absensi dari Attendance API, memakai token Admin/HR yang sedang login.
@@ -182,14 +262,14 @@ Data karyawan diambil dari Employee API dan rekap absensi dari Attendance API, m
 
 Cara hitung (disederhanakan untuk portofolio, tarif ada di bagian `Payroll` pada `appsettings.json`):
 - Pendapatan = gaji pokok + tunjangan tetap + uang makan x hari hadir.
-- Potongan cuti di luar tanggungan = (gaji pokok + tunjangan tetap) / hari kerja x hari cuti. Hari kerja = Seninâ€“Jumat dalam bulan itu.
+- Potongan cuti di luar tanggungan = (gaji pokok + tunjangan tetap) / hari kerja x hari cuti. Hari kerja = Senin–Jumat dalam bulan itu.
 - Potongan terlambat = menit terlambat x Rp1.000.
 - BPJS bagian karyawan dari gaji pokok + tunjangan tetap: Kesehatan 1% (batas upah Rp12 juta), JHT 2%, JP 1% (batas upah Rp10.547.400).
 - PPh 21 metode disetahunkan: (pendapatan - potongan absensi - biaya jabatan 5% maks. Rp500 ribu - JHT - JP) x 12 - PTKP TK/0 Rp54 juta, tarif progresif 5/15/25/30/35%, dibagi 12. Belum memakai tarif efektif (TER) dan status PTKP per karyawan.
 - Karyawan berstatus Aktif atau Cuti panjang yang belum punya data gaji dilewati dan dilaporkan saat menghitung.
 - Angka slip disalin saat dihitung. Periode yang sudah final tidak bisa dihitung ulang.
 
-## RabbitMQ dan Notification service
+### RabbitMQ dan Notification service
 
 Event dikirim ke exchange topic `hris.events`. Kontraknya di `src/BuildingBlocks/HRIS.BuildingBlocks/Messaging/IntegrationEvents.cs`.
 
@@ -205,7 +285,7 @@ Alur dan jaminannya:
 - **Gagal kirim.** Pesan dikembalikan ke antrean dan dicoba lagi, maksimal 5 kali, lalu dipindah ke antrean `notification.email.dead`.
 - `GET /api/notification/notifications` (Admin/HR) menampilkan riwayat email.
 
-## Log aktivitas dan riwayat login
+### Log aktivitas dan riwayat login
 
 **Log aktivitas (audit trail).** Aksi penting dicatat sebagai event `audit.recorded` lewat outbox yang sama, jadi catatan ikut tersimpan (atau ikut batal) bersama perubahan datanya. Audit service (`src/Audit/HRIS.Audit.Api`) membaca antrean `audit.log` dan menyimpannya di tabel `AuditLogs` (database `HRIS_Audit`).
 
@@ -218,7 +298,7 @@ Alur dan jaminannya:
 - `GET /api/identity/auth/logins`: riwayat login akun sendiri.
 - `GET /api/identity/users/logins` (Admin): semua akun, termasuk percobaan dengan email yang tidak terdaftar.
 
-## Web MVC
+### Web MVC
 
 Aplikasi ASP.NET Core MVC (Razor View + Bootstrap) di `src/Web/HRIS.Web`, dibuka lewat http://localhost:8080.
 Aplikasi ini tidak punya database sendiri; semua data diambil dari Identity API, Employee API, Attendance API, dan Payroll API.
@@ -247,7 +327,7 @@ Cara kerja login:
 - Kalau refresh ditolak (misalnya user dinonaktifkan), user otomatis logout dan diarahkan ke halaman login.
 - Kunci enkripsi cookie disimpan di volume `web-keys`, jadi login tetap berlaku setelah container dibuat ulang.
 
-## Dokumentasi API (OpenAPI + Scalar)
+### Dokumentasi API (OpenAPI + Scalar)
 
 Saat `ASPNETCORE_ENVIRONMENT=Development` (bawaan docker compose), setiap service punya:
 - dokumen OpenAPI di `/openapi/v1.json`
@@ -257,13 +337,13 @@ Buka langsung lewat port service, misalnya http://localhost:5101/scalar (Identit
 Untuk endpoint yang butuh login: ambil `accessToken` dari `POST /auth/login` di Identity, lalu isi di bagian Authentication (Bearer).
 Deskripsi endpoint diambil dari komentar XML di controller.
 
-## Test
+### Test
 
 - Unit test per service (logika bisnis, perhitungan gaji, TOTP, dan lain-lain).
 - Integration test Identity (`tests/HRIS.Identity.Tests/Integration`): API dijalankan utuh di memori dengan `WebApplicationFactory`
   (routing, validasi, JWT, role, MFA, dokumen OpenAPI), hanya SQL Server yang diganti database InMemory.
 
-## GitLab CI
+### GitLab CI
 
 `.gitlab-ci.yml` berjalan untuk Merge Request, branch `main`/`develop`, dan tag:
 1. **build**: `dotnet build` Release, warning dianggap error.
@@ -272,14 +352,18 @@ Deskripsi endpoint diambil dari komentar XML di controller.
 
 Runner butuh executor Docker dengan mode privileged untuk job docker (docker-in-docker). Shared runner gitlab.com sudah memenuhi.
 
-## Optimasi query
+### Optimasi query
 
 Lihat `docs/optimasi-query.md`: pola query yang dipakai, daftar index per service, dan perubahan di Fase 5.
 
-## Perintah pengembangan
+### Perintah pengembangan
 
 ```
 dotnet test                                    # unit dan integration test
 dotnet tool restore                            # pasang dotnet-ef lokal
 dotnet ef migrations add NamaMigration --project src/<Service>/HRIS.<Service>.Api --output-dir Data/Migrations
 ```
+
+## Alur kerja Git
+
+Pengembangan memakai branch `feature/*` yang digabung lewat Merge Request ke `develop`, lalu ke `main`. Aturannya ada di [docs/branching.md](docs/branching.md).
